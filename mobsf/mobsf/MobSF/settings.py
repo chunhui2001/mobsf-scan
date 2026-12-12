@@ -235,6 +235,7 @@ _TEMPLATE_OPTIONS = {
         'django.template.context_processors.request',
         'django.contrib.auth.context_processors.auth',
         'django.contrib.messages.context_processors.messages',
+        'mobsf.MobSF.context_processors.public_domain',
     ],
 }
 # Django wraps loaders in a cache that lives until process restart.
@@ -418,6 +419,14 @@ RATELIMIT = os.getenv('MOBSF_RATELIMIT', '7/m')
 USE_X_FORWARDED_HOST = env_flag('MOBSF_USE_X_FORWARDED_HOST', '1')
 USE_X_FORWARDED_PORT = env_flag('MOBSF_USE_X_FORWARDED_PORT', '1')
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+# Public base URL for phone QR / install landing (scheme + host[:port], no trailing slash)
+# Accept MOBSF_PUBLIC_DOMAIN or PUBLIC_DOMAIN
+PUBLIC_DOMAIN = (
+    os.getenv('MOBSF_PUBLIC_DOMAIN')
+    or os.getenv('PUBLIC_DOMAIN')
+    or ''
+).strip().rstrip('/')
+
 # ===========================
 # ENTERPRISE FEATURE REQUESTS
 # ===========================

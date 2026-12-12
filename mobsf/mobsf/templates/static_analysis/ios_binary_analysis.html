@@ -315,6 +315,11 @@
   </div>
   <!-- /.content-header -->
 
+{% include "static_analysis/includes/report_tabs_nav.html" %}
+<div id="install-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="install-tab">
+  {% include "static_analysis/includes/install_tab.html" with platform="ios" %}
+</div>
+<div id="scores-pane" class="report-tab-pane" role="tabpanel" aria-labelledby="scores-tab">
 
  <!-- Main content -->
 <a id="information" class="anchor"></a>
@@ -1773,6 +1778,7 @@
  <!-- ===========================end files ================================== -->
  {% endif %}
 <!-- end of contents -->
+</div><!-- /#scores-pane -->
 </div>
 
 {% if app_type not in 'Dylib,A' %}
@@ -1832,6 +1838,7 @@
 {% endblock %}
 <!--end new UI-->
 {% block extra_scripts %}
+{% include "static_analysis/includes/report_tabs_script.html" %}
 <!-- DataTables -->
 <script src="{% static "datatables/js/datatables.combined.min.js" %}"></script>
 <script src="{% static "others/js/lazy_load.js" %}"></script>

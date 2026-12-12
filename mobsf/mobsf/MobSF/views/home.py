@@ -441,18 +441,18 @@ def recent_scans(request, page_size=10, page_number=1):
 
 
 @login_required
-def scan_list(request, page_size=10, page_number=1):
-    """Simplified scan list: APP / TYPE / SECURITY / SCANNED + Details only."""
+def package_list(request, page_size=10, page_number=1):
+    """Simplified package list: APP / TYPE / SECURITY / SCANNED + Details only."""
     return render(
         request,
         'general/recent.html',
         _recent_scans_context(
             page_size,
             page_number,
-            title='Scans',
-            heading='Scans',
+            title='Packages',
+            heading='Packages',
             simple_actions=True,
-            paginate_url='scan_list_paginated',
+            paginate_url='package_list_paginated',
         ),
     )
 
@@ -550,38 +550,160 @@ def file_download(dwd_file, filename, content_type):
         return create_response(file)
 
 
+def _resolve_binary_path(checksum):
+    """Locate uploaded binary for checksum. Returns (path, file_name, mime) or error HttpResponse."""
+    allowed_exts = settings.ALLOWED_EXTENSIONS
+    if not is_md5(checksum):
+        return HttpResponse(
+            'Invalid MD5 Hash',
+            status=HTTP_STATUS_404)
+    robj = RecentScansDB.objects.filter(MD5=checksum).first()
+    if not robj:
+        return HttpResponse(
+            'Scan hash not found',
+            status=HTTP_STATUS_404)
+    file_ext = f'.{robj.SCAN_TYPE}'
+    if file_ext not in allowed_exts.keys():
+        return HttpResponse(
+            'Invalid Scan Type',
+            status=HTTP_STATUS_404)
+    filename = f'{checksum}{file_ext}'
+    dwd_file = Path(settings.UPLD_DIR) / checksum / filename
+    if not dwd_file.exists():
+        return HttpResponse(
+            'File not found',
+            status=HTTP_STATUS_404)
+    return (
+        dwd_file,
+        sanitize_filename(robj.FILE_NAME),
+        allowed_exts[file_ext],
+    )
+
+
+def _icon_data_url(icon_path):
+    """Embed download-dir icon as data URL for public pages (no auth)."""
+    if not icon_path:
+        return ''
+    # basename only — ICON_PATH is stored as "<md5>-icon.webp"
+    name = Path(str(icon_path)).name
+    icon_file = Path(settings.DWD_DIR) / name
+    if not icon_file.is_file():
+        return ''
+    suffix = icon_file.suffix.lower()
+    mime = {
+        '.webp': 'image/webp',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.gif': 'image/gif',
+    }.get(suffix, 'application/octet-stream')
+    try:
+        import base64
+        encoded = base64.b64encode(icon_file.read_bytes()).decode('ascii')
+        return f'data:{mime};base64,{encoded}'
+    except Exception:
+        logger.exception('Failed to read icon for public install page')
+        return ''
+
+
+def _package_summary(checksum):
+    """Build package summary for public install landing page."""
+    if not is_md5(checksum):
+        return None
+    robj = RecentScansDB.objects.filter(MD5=checksum).first()
+    if not robj:
+        return None
+    scan_type = (robj.SCAN_TYPE or '').lower()
+    android_types = {'apk', 'xapk', 'apks', 'aab', 'jar', 'aar', 'so', 'dex'}
+    ios_types = {'ipa', 'dylib', 'a'}
+    if scan_type in android_types:
+        platform = 'android'
+    elif scan_type in ios_types:
+        platform = 'ios'
+    else:
+        platform = 'unknown'
+
+    size = ''
+    app_type = scan_type
+    icon_path = ''
+    if platform == 'android':
+        entry = StaticAnalyzerAndroid.objects.filter(MD5=checksum).first()
+        if entry:
+            size = entry.SIZE or ''
+            app_type = entry.APP_TYPE or scan_type
+            icon_path = entry.ICON_PATH or ''
+    elif platform == 'ios':
+        entry = StaticAnalyzerIOS.objects.filter(MD5=checksum).first()
+        if entry:
+            size = entry.SIZE or ''
+            app_type = entry.APP_TYPE or scan_type
+            icon_path = entry.ICON_PATH or ''
+
+    public_domain = getattr(settings, 'PUBLIC_DOMAIN', '') or ''
+    download_url = (
+        f'{public_domain}/install/{checksum}/download/'
+        if public_domain else f'/install/{checksum}/download/'
+    )
+    return {
+        'md5': checksum,
+        'file_name': robj.FILE_NAME,
+        'app_name': robj.APP_NAME,
+        'package_name': robj.PACKAGE_NAME,
+        'version_name': robj.VERSION_NAME,
+        'scan_type': scan_type,
+        'app_type': app_type,
+        'platform': platform,
+        'size': size,
+        'icon_path': icon_path,
+        'icon_data_url': _icon_data_url(icon_path),
+        'timestamp': robj.TIMESTAMP,
+        'public_domain': public_domain,
+        'download_url': download_url,
+    }
+
+
 @login_required
 @require_http_methods(['GET'])
 def download_binary(request, checksum, api=False):
     """Download binary from uploads directory."""
     try:
-        allowed_exts = settings.ALLOWED_EXTENSIONS
-        if not is_md5(checksum):
-            return HttpResponse(
-                'Invalid MD5 Hash',
-                status=HTTP_STATUS_404)
-        robj = RecentScansDB.objects.filter(MD5=checksum).first()
-        if not robj:
-            return HttpResponse(
-                'Scan hash not found',
-                status=HTTP_STATUS_404)
-        file_ext = f'.{robj.SCAN_TYPE}'
-        if file_ext not in allowed_exts.keys():
-            return HttpResponse(
-                'Invalid Scan Type',
-                status=HTTP_STATUS_404)
-        filename = f'{checksum}{file_ext}'
-        dwd_file = Path(settings.UPLD_DIR) / checksum / filename
-        if not dwd_file.exists():
-            return HttpResponse(
-                'File not found',
-                status=HTTP_STATUS_404)
-        return file_download(
-            dwd_file,
-            sanitize_filename(robj.FILE_NAME),
-            allowed_exts[file_ext])
+        resolved = _resolve_binary_path(checksum)
+        if isinstance(resolved, HttpResponse):
+            return resolved
+        dwd_file, file_name, mime = resolved
+        return file_download(dwd_file, file_name, mime)
     except Exception:
         logger.exception('Download Binary Failed')
+        return HttpResponse(
+            'Failed to download file due to an error',
+            status=HTTP_SERVER_ERROR)
+
+
+@require_http_methods(['GET'])
+def public_install(request, checksum):
+    """Public responsive install landing page (no login)."""
+    summary = _package_summary(checksum)
+    if not summary:
+        return HttpResponse(
+            'Package not found',
+            status=HTTP_STATUS_404)
+    return render(
+        request,
+        'general/public_install.html',
+        summary)
+
+
+@require_http_methods(['GET'])
+def public_download(request, checksum):
+    """Public package download for phone QR (no login)."""
+    try:
+        resolved = _resolve_binary_path(checksum)
+        if isinstance(resolved, HttpResponse):
+            return resolved
+        dwd_file, file_name, mime = resolved
+        return file_download(dwd_file, file_name, mime)
+    except Exception:
+        logger.exception('Public Download Failed')
         return HttpResponse(
             'Failed to download file due to an error',
             status=HTTP_SERVER_ERROR)

@@ -1,0 +1,277 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+  <meta name="theme-color" content="#0f172a"/>
+  <title>{% if app_name %}{{ app_name }}{% else %}{{ file_name }}{% endif %} · 安装</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --bg-card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #34d399;
+      --line: rgba(148, 163, 184, 0.25);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(1200px 600px at 10% -10%, rgba(56, 189, 248, 0.18), transparent 55%),
+        radial-gradient(900px 500px at 100% 0%, rgba(52, 211, 153, 0.12), transparent 50%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.5;
+    }
+    .wrap {
+      width: min(560px, 100%);
+      margin: 0 auto;
+      padding: max(20px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+    }
+    .hero {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .icon {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      object-fit: cover;
+      background: var(--bg-card);
+      border: 1px solid var(--line);
+      margin-bottom: 14px;
+    }
+    .icon-fallback {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      color: var(--accent);
+    }
+    h1 {
+      font-size: clamp(1.35rem, 4.5vw, 1.75rem);
+      margin: 0 0 6px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin: 0;
+      word-break: break-all;
+    }
+    .card {
+      background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px 18px 16px;
+      margin-bottom: 14px;
+      backdrop-filter: blur(8px);
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    .meta {
+      display: grid;
+      grid-template-columns: 88px 1fr;
+      gap: 8px 10px;
+      font-size: 0.92rem;
+    }
+    .meta dt { color: var(--muted); margin: 0; }
+    .meta dd { margin: 0; word-break: break-all; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+    .guide ol, .guide ul {
+      margin: 0;
+      padding-left: 1.2rem;
+    }
+    .guide li { margin: 0.45rem 0; }
+    .guide code, .guide pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+    }
+    .guide pre {
+      background: #0b1220;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      overflow-x: auto;
+      color: #e2e8f0;
+    }
+    .cta {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      color: #0f172a;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      font-weight: 700;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 4px 0 14px;
+    }
+    .cta:active { opacity: 0.9; }
+    .qr-block {
+      text-align: center;
+    }
+    #download-qr {
+      display: inline-block;
+      padding: 12px;
+      background: #fff;
+      border-radius: 12px;
+      line-height: 0;
+    }
+    #download-qr img { display: block; max-width: 100%; height: auto; }
+    .hint {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin: 10px 0 0;
+    }
+    .muted-note {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-top: 10px;
+    }
+    .adb-callout {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: rgba(148, 163, 184, 0.06);
+      border: 1px solid var(--line);
+    }
+    .adb-callout .adb-label {
+      display: block;
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+    .adb-callout .adb-cmd {
+      display: block;
+      margin: 0;
+      padding: 11px 14px;
+      border-radius: 8px;
+      background: #0b1220;
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .adb-callout .adb-cmd .prompt {
+      color: var(--accent);
+      user-select: none;
+      margin-right: 0.35em;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      {% if icon_data_url %}
+      <img class="icon" src="{{ icon_data_url }}" alt=""/>
+      {% else %}
+      <div class="icon icon-fallback" aria-hidden="true">APP</div>
+      {% endif %}
+      <h1>{% if app_name %}{{ app_name }}{% else %}{{ file_name }}{% endif %}</h1>
+      <p class="sub">{{ file_name }}</p>
+    </header>
+
+    <section class="card">
+      <h2>安装包概要</h2>
+      <dl class="meta">
+        {% if version_name %}
+        <dt>版本</dt><dd>{{ version_name }}</dd>
+        {% endif %}
+        <dt>类型</dt><dd>{{ app_type|upper }}{% if platform != 'unknown' %} · {{ platform|upper }}{% endif %}</dd>
+        {% if package_name %}
+        <dt>包名</dt><dd class="mono">{{ package_name }}</dd>
+        {% endif %}
+        {% if size %}
+        <dt>大小</dt><dd>{{ size }}</dd>
+        {% endif %}
+        <dt>MD5</dt><dd class="mono">{{ md5 }}</dd>
+      </dl>
+    </section>
+
+    <a class="cta" href="{{ download_url }}">下载 {{ file_name }}</a>
+
+    <section class="card qr-block">
+      <h2>扫码下载</h2>
+      <div id="download-qr" data-url="{{ download_url }}"></div>
+      <p class="hint">用另一台手机扫码即可下载当前安装包</p>
+    </section>
+
+    <section class="card guide">
+      <h2>安装指导</h2>
+      {% if platform == 'android' %}
+        {% if app_type == 'aab' %}
+        <p>AAB 不能直接装到手机上，可选：</p>
+        <ul>
+          <li>上传到 Play Console / 内部测试轨道</li>
+          <li>用 <code>bundletool</code> 转成通用 APK 后再安装</li>
+          <li>安装同版本打出的 Release APK</li>
+        </ul>
+        <pre>bundletool build-apks --bundle="{{ file_name }}" --output=app.apks --mode=universal
+unzip -p app.apks universal.apk > universal.apk
+adb install -r universal.apk</pre>
+        {% else %}
+        <ol>
+          <li>点击上方「下载」或扫码获取安装包</li>
+          <li>用文件管理器打开下载的 APK</li>
+          <li>按提示允许「安装未知应用」权限并完成安装</li>
+        </ol>
+        <div class="adb-callout">
+          <span class="adb-label">也可通过电脑 ADB</span>
+          <code class="adb-cmd"><span class="prompt">$</span>adb install -r "{{ file_name }}"</code>
+        </div>
+        {% endif %}
+      {% elif platform == 'ios' %}
+        <ol>
+          <li>在 Mac / PC 安装 <a href="https://sideloadly.io/" style="color:var(--accent)" target="_blank" rel="noopener">Sideloadly</a>（或 AltStore）</li>
+          <li>用数据线连接 iPhone，并在手机上点「信任此电脑」</li>
+          <li>把下载的 <code>{{ file_name }}</code> 拖进 Sideloadly，登录 Apple ID 后点 Start</li>
+          <li>在 iPhone：设置 → 通用 → VPN 与设备管理 → 信任你的 Apple ID</li>
+          <li>iOS 16+：打开开发者模式（设置 → 隐私与安全性）</li>
+        </ol>
+        <p class="muted-note">免费 Apple ID 签名约 7 天失效；若已是企业/开发者签名包，可用 Xcode / Configurator / TestFlight 分发。</p>
+      {% else %}
+        <p>下载后按对应平台工具安装该文件。</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <script src="{% static 'others/js/qrcode.js' %}"></script>
+  <script>
+  (function () {
+    var el = document.getElementById('download-qr');
+    if (!el || typeof qrcode !== 'function') return;
+    var url = el.getAttribute('data-url') || '';
+    if (!url) return;
+    try {
+      var qr = qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      el.innerHTML = qr.createImgTag(5, 8);
+    } catch (e) {
+      el.textContent = url;
+    }
+  })();
+  </script>
+</body>
+</html>

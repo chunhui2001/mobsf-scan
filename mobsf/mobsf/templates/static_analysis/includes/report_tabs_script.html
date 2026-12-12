@@ -1,0 +1,44 @@
+<script>
+(function () {
+  function showPane(name) {
+    var scores = document.getElementById('scores-pane');
+    var install = document.getElementById('install-pane');
+    var scoresTab = document.getElementById('scores-tab');
+    var installTab = document.getElementById('install-tab');
+    if (!scores || !install || !scoresTab || !installTab) return;
+
+    var toInstall = name === 'install';
+    scores.classList.toggle('d-none', toInstall);
+    install.classList.toggle('d-none', !toInstall);
+    scoresTab.classList.toggle('active', !toInstall);
+    installTab.classList.toggle('active', toInstall);
+    scoresTab.setAttribute('aria-selected', toInstall ? 'false' : 'true');
+    installTab.setAttribute('aria-selected', toInstall ? 'true' : 'false');
+
+    if (history.replaceState) {
+      history.replaceState(null, '', toInstall ? '#install' : (location.pathname + location.search));
+    }
+    if (!toInstall) {
+      // keep sidebar anchors working after returning to Scores
+    }
+  }
+
+  $('#scores-tab').on('click', function (e) {
+    e.preventDefault();
+    showPane('scores');
+  });
+  $('#install-tab').on('click', function (e) {
+    e.preventDefault();
+    showPane('install');
+  });
+
+  // Sidebar anchors belong to Scores
+  $('.sidebar a.nav-link[href^="#"]').on('click', function () {
+    showPane('scores');
+  });
+
+  if (location.hash === '#install') {
+    showPane('install');
+  }
+})();
+</script>

@@ -1,0 +1,192 @@
+{# 安装说明。Expects: platform = "android" | "ios" #}
+{% load static %}
+<section class="content">
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-lg-12">
+        <div class="card install-card">
+          <div class="card-body">
+            <h4 class="mb-2"><i class="fas fa-mobile-alt"></i> 安装说明</h4>
+            <p class="install-meta">
+              <strong>{{ file_name }}</strong>
+              {% if app_type %} · {{ app_type|upper }}{% endif %}
+              {% if package_name %} · <span class="mono">{{ package_name }}</span>{% endif %}
+              {% if bundle_id %} · <span class="mono">{{ bundle_id }}</span>{% endif %}
+              <br/>
+              MD5 <span class="mono">{{ md5 }}</span>
+              {% if size %} · {{ size }}{% endif %}
+            </p>
+
+            <div class="row align-items-start mb-3">
+              <div class="col-md-7">
+                <p>
+                  <a class="btn btn-primary btn-sm" href="{% url 'download_binary' checksum=md5 %}">
+                    <i class="fas fa-download"></i> 下载 {{ file_name }}
+                  </a>
+                  {% if public_domain %}
+                  <a class="btn btn-outline-secondary btn-sm" href="{{ public_domain }}/install/{{ md5 }}/" target="_blank" rel="noopener">
+                    <i class="fas fa-share-alt"></i> 分享
+                  </a>
+                  {% endif %}
+                </p>
+                {% if public_domain %}
+                <p class="text-muted small mb-0">
+                  手机扫右侧二维码扫码安装（{{ public_domain }}）
+                </p>
+                {% else %}
+                <p class="text-warning small mb-0">
+                  未配置 <code>MOBSF_PUBLIC_DOMAIN</code>，无法生成对外扫码链接。请在 <code>.env</code> 中设置后重启服务。
+                </p>
+                {% endif %}
+              </div>
+              {% if public_domain %}
+              <div class="col-md-5 text-center">
+                <div id="install-landing-qr"
+                     class="d-inline-block p-2 bg-white border rounded"
+                     data-url="{{ public_domain }}/install/{{ md5 }}/"></div>
+                <div class="small text-muted mt-1">扫码安装</div>
+              </div>
+              {% endif %}
+            </div>
+
+            {% if platform == 'android' %}
+              {% if app_type == 'aab' %}
+              <h5><i class="fab fa-google-play"></i> Android App Bundle（AAB）</h5>
+              <p class="mb-2">AAB 不能直接装到手机上，可选：</p>
+              <ul>
+                <li>上传到 Play Console / 内部测试轨道</li>
+                <li>用 <code>bundletool</code> 转成 APKs / 通用 APK 后再安装</li>
+                <li>安装同版本打出的 Release APK（例如 <code>assembleRelease</code>）</li>
+              </ul>
+              <pre>bundletool build-apks --bundle="{{ file_name }}" --output=app.apks --mode=universal
+unzip -p app.apks universal.apk > universal.apk
+adb install -r universal.apk</pre>
+              {% else %}
+              <h5><i class="fas fa-terminal"></i> ADB（USB 调试）</h5>
+              <ol class="mb-2">
+                <li>在手机上开启 <strong>开发者选项</strong> 与 <strong>USB 调试</strong></li>
+                <li>用数据线连接电脑，并在手机上点「允许」调试</li>
+                <li>执行：</li>
+              </ol>
+              <pre>adb devices
+adb install -r "{{ file_name }}"</pre>
+              <p class="text-muted small mb-3"><code>-r</code> 表示覆盖安装；需要降版本时可加 <code>-d</code>。</p>
+
+              <h5><i class="fas fa-file-import"></i> 本机文件管理器安装</h5>
+              <ol>
+                <li>把 APK 拷到手机（隔空投送 / 数据线 / 网盘）</li>
+                <li>用文件管理器打开该 APK</li>
+                <li>按提示允许该应用的「安装未知应用」权限</li>
+              </ol>
+              {% endif %}
+
+            {% elif platform == 'ios' %}
+              <h5><i class="fas fa-laptop"></i> Sideloadly / AltStore（无需付费开发者账号）</h5>
+              <ol class="mb-2">
+                <li>在 Mac / PC 安装 <a href="https://sideloadly.io/" target="_blank" rel="noopener">Sideloadly</a>（或 AltStore）</li>
+                <li>用数据线连接 iPhone，并在手机上点「信任此电脑」</li>
+                <li>把 <code>{{ file_name }}</code> 拖进 Sideloadly，登录 Apple ID，点 Start</li>
+                <li>在 iPhone：<strong>设置 → 通用 → VPN 与设备管理</strong> → 信任你的 Apple ID</li>
+                <li>iOS 16+：打开 <strong>开发者模式</strong>（设置 → 隐私与安全性）</li>
+              </ol>
+              <p class="text-muted small mb-3">免费 Apple ID 签名约 7 天失效，需重新签名；推送、App Groups 等权限可能不可用。</p>
+
+              <h5><i class="fab fa-apple"></i> 付费开发者 / 企业包</h5>
+              <ul>
+                <li>若 IPA 已用你们的 Team 签名，可用 Xcode / Apple Configurator 安装</li>
+                <li>或通过 TestFlight / App Store Connect 分发</li>
+              </ul>
+            {% endif %}
+
+            <hr class="my-4"/>
+            <h4 class="mb-2"><i class="fas fa-store"></i> 上架指导</h4>
+            <p class="text-muted mb-3">
+              从构建产物到商店上线的完整流程。当前页面对应其中的<strong>安全扫描 / 人工复核</strong>环节；
+              门禁与复核通过后再提交商店，禁止跳过审计直接上传。
+            </p>
+
+            <div class="ship-flow mb-4">
+              <ol class="mb-0 pl-3">
+                <li class="mb-2">
+                  <strong>本地构建</strong>
+                  <div class="text-muted small">Release 构建产出安装包（Android 推荐 AAB；iOS 为 IPA）。记录版本号与 commit。</div>
+                </li>
+                <li class="mb-2">
+                  <strong>安全扫描（本页）</strong>
+                  <div class="text-muted small">用 MobSF 扫描本包：确认 High=0、评分达标；复核密钥泄漏、debuggable、明文流量等。不通过则修复后重扫。</div>
+                </li>
+                <li class="mb-2">
+                  <strong>内部分发与验收</strong>
+                  <div class="text-muted small">扫右侧二维码或下载安装包，在真机完成功能 / 回归验收；必要时邀请测试同学安装验证。</div>
+                </li>
+                <li class="mb-2">
+                  <strong>公司审计</strong>
+                  <div class="text-muted small">将产物与元数据提交审计 / 审批。仅审计通过后进入下一步。</div>
+                </li>
+                <li class="mb-2">
+                  <strong>提交商店</strong>
+                  <div class="text-muted small">
+                    {% if platform == 'ios' %}
+                    上传 App Store Connect（可先走 TestFlight 内测，再提审正式版）。
+                    {% elif platform == 'android' %}
+                    上传 Google Play Console（建议先内部测试 / 封闭测试轨道，再逐步放量）。
+                    {% else %}
+                    按目标商店上传对应产物。
+                    {% endif %}
+                  </div>
+                </li>
+                <li>
+                  <strong>跟踪审核与上线</strong>
+                  <div class="text-muted small">在商店后台查看审核状态；通过后按灰度 / 全量策略发布。热更新（OTA）与商店二进制发布可并行，但原生变更必须走商店包。</div>
+                </li>
+              </ol>
+            </div>
+
+            {% if platform == 'android' %}
+            <h5><i class="fab fa-google-play"></i> Google Play 要点</h5>
+            <ul class="mb-3">
+              <li>正式上架使用 <strong>AAB</strong>；本页若为 APK，多用于内测安装，上架前请确认对应 AAB 已同等扫描通过。</li>
+              <li>建议路径：内部测试 → 封闭测试 → 开放测试 / 正式发布，逐步放量。</li>
+              <li>检查：签名密钥、版本号递增、<code>targetSdk</code>、隐私政策与数据安全表单。</li>
+              <li>上传可用 Play Console 网页，或流水线中的 <code>upload_to_play_store</code> / <code>rn-shipyard submit</code>。</li>
+            </ul>
+            {% elif platform == 'ios' %}
+            <h5><i class="fab fa-apple"></i> App Store 要点</h5>
+            <ul class="mb-3">
+              <li>建议先上传 <strong>TestFlight</strong> 完成内测，再提交 App Review。</li>
+              <li>检查：证书与描述文件、版本号 / Build 号递增、隐私清单（PrivacyInfo）、权限文案。</li>
+              <li>上传可用 Transporter / Xcode，或流水线中的 App Store Connect API / <code>rn-shipyard submit</code>。</li>
+              <li>审核期间保持测试账号、演示路径可用，避免因无法登录被拒。</li>
+            </ul>
+            {% endif %}
+
+            <div class="alert alert-light border mb-0" role="note">
+              <strong>红线：</strong>构建完成后勿直接 <code>build --submit</code>。
+              顺序必须是 <code>build</code> → 扫描 / 验收 / 审计 → <code>submit</code>。
+              门禁失败或审计未通过时，不得上传商店。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% if public_domain %}
+<script src="{% static 'others/js/qrcode.js' %}"></script>
+<script>
+(function () {
+  var el = document.getElementById('install-landing-qr');
+  if (!el || typeof qrcode !== 'function') return;
+  var url = el.getAttribute('data-url') || '';
+  if (!url) return;
+  try {
+    var qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    el.innerHTML = qr.createImgTag(4, 8);
+  } catch (e) {
+    el.textContent = url;
+  }
+})();
+</script>
+{% endif %}
