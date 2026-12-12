@@ -15,6 +15,16 @@
               <br/>
               MD5 <span class="mono">{{ md5 }}</span>
               {% if size %} · {{ size }}{% endif %}
+              {% if sha1 %}<br/>SHA1 <span class="mono">{{ sha1 }}</span>{% endif %}
+              {% if sha256 %}<br/>SHA256 <span class="mono">{{ sha256 }}</span>{% endif %}
+              {% with rv=md5|expo_runtime_version %}
+              {% if rv %}<br/>runtimeVersion <span class="mono">{{ rv }}</span>{% endif %}
+              {% endwith %}
+              {% with bi=md5|build_info %}
+              {% if bi.commit %}<br/>commit <span class="mono">{{ bi.commit }}</span>{% if bi.dirty %} (dirty){% endif %}{% endif %}
+              {% if bi.author %}<br/>committer {{ bi.author }}{% endif %}
+              {% if bi.committed_at %}<br/>committed {{ bi.committed_at }}{% endif %}
+              {% endwith %}
             </p>
 
             <div class="row align-items-start mb-3">

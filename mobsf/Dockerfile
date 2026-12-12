@@ -20,9 +20,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
     MOBSF_ADB_BINARY=/usr/bin/adb \
     JAVA_HOME=/jdk-27.0.1.1 \
     JAVA_TOOL_OPTIONS=-XX:-UseBASE64Intrinsics \
-    PATH=/jdk-27.0.1.1/bin:/root/.local/bin:$PATH \
-    DJANGO_SUPERUSER_USERNAME=mobsf \
-    DJANGO_SUPERUSER_PASSWORD=mobsf
+    PATH=/jdk-27.0.1.1/bin:/root/.local/bin:$PATH
+# DJANGO_SUPERUSER_* must NOT be baked into the image (scanner alert).
+# Pass them at runtime via compose env_file (.env) or -e.
 
 ARG TARGETPLATFORM
 
@@ -62,6 +62,19 @@ RUN groupadd --gid $USER_ID $MOBSF_USER && \
     apt-get autoremove --purge -y && \
     apt-get clean -y && \
     rm -rf /var/lib/apt/lists/* /tmp/* /root/.cache /root/.local
+
+# Native aapt2 for arm64 (bundletool ships amd64-only aapt2). Keep this layer
+# BEFORE copying app sources so routine code rebuilds reuse the cached binary.
+ARG AAPT2_ARM64_URL=https://github.com/Commit451/android-arm-build-tools/releases/download/platform-tools-37.0.0/aapt2
+RUN --mount=type=cache,id=mobsf-aapt2,target=/var/cache/mobsf-aapt2 \
+    if [ "$(uname -m)" = "aarch64" ]; then \
+      if [ ! -s /var/cache/mobsf-aapt2/aapt2 ]; then \
+        curl -fsSL -o /var/cache/mobsf-aapt2/aapt2 "${AAPT2_ARM64_URL}"; \
+      fi && \
+      cp /var/cache/mobsf-aapt2/aapt2 /usr/local/bin/aapt2 && \
+      chmod 755 /usr/local/bin/aapt2 ; \
+    fi
+ENV MOBSF_AAPT2_BINARY=/usr/local/bin/aapt2
 
 # Copy application source with final ownership to avoid a duplicate chown layer
 WORKDIR /home/mobsf/Mobile-Security-Framework-MobSF

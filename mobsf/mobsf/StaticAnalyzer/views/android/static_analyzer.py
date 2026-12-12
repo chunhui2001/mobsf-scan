@@ -131,6 +131,7 @@ def static_analyzer(request, checksum, api=False):
     except Exception as exp:
         errmsg = 'Error Performing Static Analysis'
         logger.exception(errmsg)
-        exp = exp.__doc__
-        append_scan_status(checksum, errmsg, repr(exp))
-        return print_n_send_error_response(request, repr(exp), api, exp)
+        # Prefer the real message; Exception.__doc__ is the useless class docstring.
+        detail = str(exp) or repr(exp)
+        append_scan_status(checksum, errmsg, detail)
+        return print_n_send_error_response(request, detail, api, exp)

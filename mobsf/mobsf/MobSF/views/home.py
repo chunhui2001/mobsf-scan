@@ -40,6 +40,8 @@ from mobsf.MobSF.utils import (
     replace,
     scan_state_dir,
 )
+from mobsf.MobSF.build_info import get_build_info
+from mobsf.MobSF.expo_runtime import get_expo_runtime_version
 from mobsf.MobSF.init import api_key
 from mobsf.MobSF.security import is_safe_path, sanitize_filename, sanitize_svg
 from mobsf.MobSF.views.helpers import FileType
@@ -81,6 +83,8 @@ register.filter('has_ofac', has_ofac)
 register.filter('is_http_url', is_http_url)
 register.filter('http_url', http_url)
 register.filter('replace', replace)
+register.filter('expo_runtime_version', get_expo_runtime_version)
+register.filter('build_info', get_build_info)
 
 
 @register.simple_tag(takes_context=True)
@@ -372,12 +376,13 @@ def _recent_scans_context(page_size=10, page_number=1, *, title='Recent Scans',
 
     android = StaticAnalyzerAndroid.objects.filter(
         MD5__in=md5_list).only(
-            'PACKAGE_NAME', 'MD5', 'ICON_PATH', 'SIZE', 'TRACKERS')
+            'PACKAGE_NAME', 'MD5', 'ICON_PATH', 'SIZE', 'TRACKERS',
+            'SHA1', 'SHA256')
     ios = StaticAnalyzerIOS.objects.filter(
         MD5__in=md5_list).only(
-            'MD5', 'ICON_PATH', 'SIZE', 'TRACKERS')
+            'MD5', 'ICON_PATH', 'SIZE', 'TRACKERS', 'SHA1', 'SHA256')
     windows = StaticAnalyzerWindows.objects.filter(
-        MD5__in=md5_list).only('MD5', 'SIZE', 'TRACKERS')
+        MD5__in=md5_list).only('MD5', 'SIZE', 'TRACKERS', 'SHA1', 'SHA256')
 
     summaries = _appsec_summaries(page_obj)
     updir = Path(settings.UPLD_DIR)
@@ -388,17 +393,23 @@ def _recent_scans_context(page_size=10, page_number=1, *, title='Recent Scans',
             'ICON_PATH': item.ICON_PATH,
             'SIZE': item.SIZE,
             'TRACKER_COUNT': _tracker_count(item.TRACKERS),
+            'SHA1': item.SHA1,
+            'SHA256': item.SHA256,
         }
     for item in ios:
         details[item.MD5] = {
             'ICON_PATH': item.ICON_PATH,
             'SIZE': item.SIZE,
             'TRACKER_COUNT': _tracker_count(item.TRACKERS),
+            'SHA1': item.SHA1,
+            'SHA256': item.SHA256,
         }
     for item in windows:
         details[item.MD5] = {
             'SIZE': item.SIZE,
             'TRACKER_COUNT': _tracker_count(item.TRACKERS),
+            'SHA1': item.SHA1,
+            'SHA256': item.SHA256,
         }
 
     for entry in page_obj:
@@ -408,6 +419,10 @@ def _recent_scans_context(page_size=10, page_number=1, *, title='Recent Scans',
         entry['SIZE'] = info.get('SIZE', '')
         entry['TRACKER_COUNT'] = info.get('TRACKER_COUNT')
         entry['APPSEC'] = summaries.get(entry['MD5'])
+        entry['SHA1'] = info.get('SHA1', '')
+        entry['SHA256'] = info.get('SHA256', '')
+        entry['RUNTIME_VERSION'] = get_expo_runtime_version(entry['MD5'])
+        entry['BUILD_INFO'] = get_build_info(entry['MD5'])
 
         if entry['FILE_NAME'].endswith('.ipa'):
             entry['BUNDLE_HASH'] = get_md5(
@@ -626,18 +641,24 @@ def _package_summary(checksum):
     size = ''
     app_type = scan_type
     icon_path = ''
+    sha1 = ''
+    sha256 = ''
     if platform == 'android':
         entry = StaticAnalyzerAndroid.objects.filter(MD5=checksum).first()
         if entry:
             size = entry.SIZE or ''
             app_type = entry.APP_TYPE or scan_type
             icon_path = entry.ICON_PATH or ''
+            sha1 = entry.SHA1 or ''
+            sha256 = entry.SHA256 or ''
     elif platform == 'ios':
         entry = StaticAnalyzerIOS.objects.filter(MD5=checksum).first()
         if entry:
             size = entry.SIZE or ''
             app_type = entry.APP_TYPE or scan_type
             icon_path = entry.ICON_PATH or ''
+            sha1 = entry.SHA1 or ''
+            sha256 = entry.SHA256 or ''
 
     public_domain = getattr(settings, 'PUBLIC_DOMAIN', '') or ''
     download_url = (
@@ -656,6 +677,10 @@ def _package_summary(checksum):
         'size': size,
         'icon_path': icon_path,
         'icon_data_url': _icon_data_url(icon_path),
+        'sha1': sha1,
+        'sha256': sha256,
+        'runtime_version': get_expo_runtime_version(checksum),
+        'build_info': get_build_info(checksum),
         'timestamp': robj.TIMESTAMP,
         'public_domain': public_domain,
         'download_url': download_url,

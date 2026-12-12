@@ -219,7 +219,18 @@ body.dark-mode .scan-type i {
                                   {% endif %}
                                   <div class="scan-meta mt-1">
                                     <i class="far fa-file"></i> {{ e.FILE_NAME }}{% if e.SIZE %} <span class="scan-size">&middot; {{ e.SIZE }}</span>{% endif %}<br/>
-                                    <span class="mono" title="MD5">{{ e.MD5 }}</span>
+                                    <span title="MD5">MD5 <span class="mono">{{ e.MD5 }}</span></span>
+                                    {% if e.SHA1 %}<br/><span title="SHA1">SHA1 <span class="mono">{{ e.SHA1 }}</span></span>{% endif %}
+                                    {% if e.SHA256 %}<br/><span title="SHA256">SHA256 <span class="mono">{{ e.SHA256 }}</span></span>{% endif %}
+                                    {% if e.RUNTIME_VERSION %}<br/>
+                                    <span title="Expo Updates runtimeVersion">runtimeVersion <span class="mono">{{ e.RUNTIME_VERSION }}</span></span>
+                                    {% endif %}
+                                    {% if e.BUILD_INFO.commit %}<br/>
+                                    <span title="{{ e.BUILD_INFO.commit }}">commit <span class="mono">{{ e.BUILD_INFO.commit_short }}</span>{% if e.BUILD_INFO.dirty %}*{% endif %}</span>
+                                    {% endif %}
+                                    {% if e.BUILD_INFO.author %}<br/>
+                                    <span title="last committer">committer {{ e.BUILD_INFO.author }}</span>
+                                    {% endif %}
                                   </div>
                                 </div>
                               </div>

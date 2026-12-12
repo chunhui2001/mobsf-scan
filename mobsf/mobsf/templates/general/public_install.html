@@ -205,7 +205,25 @@
         {% if size %}
         <dt>大小</dt><dd>{{ size }}</dd>
         {% endif %}
+        {% if runtime_version %}
+        <dt>runtimeVersion</dt><dd class="mono">{{ runtime_version }}</dd>
+        {% endif %}
+        {% if build_info.commit %}
+        <dt>commit</dt><dd class="mono">{{ build_info.commit }}{% if build_info.dirty %} (dirty){% endif %}</dd>
+        {% endif %}
+        {% if build_info.author %}
+        <dt>committer</dt><dd>{{ build_info.author }}</dd>
+        {% endif %}
+        {% if build_info.committed_at %}
+        <dt>committed</dt><dd>{{ build_info.committed_at }}</dd>
+        {% endif %}
         <dt>MD5</dt><dd class="mono">{{ md5 }}</dd>
+        {% if sha1 %}
+        <dt>SHA1</dt><dd class="mono">{{ sha1 }}</dd>
+        {% endif %}
+        {% if sha256 %}
+        <dt>SHA256</dt><dd class="mono">{{ sha256 }}</dd>
+        {% endif %}
       </dl>
     </section>
 
@@ -218,7 +236,7 @@
     </section>
 
     <section class="card guide">
-      <h2>安装指导</h2>
+      <h2 style="padding: 14px 16px; margin-bottom: 0; padding-bottom: 0;">安装指导</h2>
       {% if platform == 'android' %}
         {% if app_type == 'aab' %}
         <p>AAB 不能直接装到手机上，可选：</p>
@@ -231,14 +249,14 @@
 unzip -p app.apks universal.apk > universal.apk
 adb install -r universal.apk</pre>
         {% else %}
-        <ol>
+        <ol style="margin: 14px 16px;margin-left: 25px;">
           <li>点击上方「下载」或扫码获取安装包</li>
           <li>用文件管理器打开下载的 APK</li>
           <li>按提示允许「安装未知应用」权限并完成安装</li>
         </ol>
-        <div class="adb-callout">
+        <div class="adb-callout" style="border-left: none;border-right: none; border-bottom: none; border-top-right-radius: 0; border-top-left-radius: 0;">
           <span class="adb-label">也可通过电脑 ADB</span>
-          <code class="adb-cmd"><span class="prompt">$</span>adb install -r "{{ file_name }}"</code>
+          <code class="adb-cmd" style="border-radius: 0;"><span class="prompt">$</span>adb install -r "{{ file_name }}"</code>
         </div>
         {% endif %}
       {% elif platform == 'ios' %}

@@ -189,6 +189,22 @@ def handle_split_apk(app_dic):
     return True
 
 
+def _resolve_aapt2(tools_dir):
+    """Pick an aapt2 binary that can convert modern AABs on this CPU."""
+    configured = getattr(settings, 'AAPT2_BINARY', '') or ''
+    if configured and is_file_exists(configured):
+        return configured
+    # bundletool ships an x86_64 linux aapt2; on aarch64 it crashes (exit 133).
+    # Prefer a native arm64 build when present (installed by Docker on arm64).
+    for candidate in (
+            Path('/usr/local/bin/aapt2'),
+            Path(tools_dir) / 'aapt2-linux-arm64',
+    ):
+        if candidate.is_file() and (candidate.stat().st_mode & 0o111):
+            return candidate.as_posix()
+    return None
+
+
 def handle_aab(app_dic):
     """Convert AAB to APK using bundletool."""
     try:
@@ -220,9 +236,27 @@ def handle_aab(app_dic):
             f'--output={apks.as_posix()}',
             '--mode=universal',
         ]
+        aapt2 = _resolve_aapt2(tools_dir)
+        if aapt2:
+            args.append(f'--aapt2={aapt2}')
+            logger.info('Using aapt2: %s', aapt2)
         if not apks.exists() and aab_path.exists():
             # Convert AAB to APKS
-            subprocess.run(args, timeout=300)
+            completed = subprocess.run(
+                args,
+                timeout=300,
+                capture_output=True,
+                text=True,
+            )
+            if completed.returncode != 0:
+                detail = (completed.stderr or completed.stdout or '').strip()
+                if len(detail) > 2000:
+                    detail = detail[-2000:]
+                raise Exception(
+                    f'bundletool failed (exit {completed.returncode}): '
+                    f'{detail or "no output"}')
+        if not apks.exists():
+            raise Exception('bundletool did not produce an .apks file')
         # Extract APK from APKS
         for apk_file in unzip(checksum, apks.as_posix(), app_dic['app_dir']):
             full_path = app_dic['app_dir'] / apk_file
