@@ -1,0 +1,6 @@
+{
+  "ignore": ["."],
+  "typeCheckingMode": "off",
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none"
+}

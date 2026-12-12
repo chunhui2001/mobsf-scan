@@ -7,7 +7,7 @@ PY312 := /opt/homebrew/bin/python3.12
 VENV := $(CURDIR)/mobsf/.venv
 PYRIGHT_CFG := mobsf/pyrightconfig.json
 
-.PHONY: help init update build up down restart logs status scan check clean venv venv-clean
+.PHONY: help init build up down restart logs status scan check clean venv venv-clean
 
 help: ## 显示帮助
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS=":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -15,9 +15,6 @@ help: ## 显示帮助
 init: ## 初始化 .env（自动生成 API Key）
 	@if [ -f .env ]; then echo ".env 已存在"; else \
 		sed "s/^MOBSF_API_KEY=.*/MOBSF_API_KEY=$$(openssl rand -hex 32)/" .env.example > .env && echo "已生成 .env"; fi
-
-update: ## 拉取最新 MobSF 源代码
-	git -C mobsf pull --ff-only
 
 build: ## 从 MobSF 源代码构建镜像
 	$(COMPOSE) build

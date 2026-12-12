@@ -6,3 +6,6 @@ build.log
 *.aab
 *.ipa
 __pycache__/
+
+# MobSF local tooling
+mobsf/.venv/
