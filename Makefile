@@ -40,6 +40,10 @@ logs: ## 查看日志
 status: ## 查看容器状态
 	$(COMPOSE) ps
 
+# make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arkomobile-unsigned.ipa
+# make check FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arkomobile-unsigned.ipa
+# make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/app-release.apk
+# make check FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/app-release.apk
 scan: ## 扫描安装包: make scan FILE=path/to/app.apk
 	@test -n "$(FILE)" || (echo "用法: make scan FILE=app.apk" && exit 1)
 	$(PY) scripts/mobsf_scan.py $(FILE) $(ARGS)

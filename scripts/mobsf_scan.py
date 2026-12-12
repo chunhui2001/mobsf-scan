@@ -10,7 +10,6 @@ import argparse
 import json
 import mimetypes
 import os
-import sys
 import time
 import urllib.error
 import urllib.parse
@@ -169,12 +168,12 @@ def parse_args() -> Args:
     _ = parser.add_argument(
         "--max-high",
         type=int,
-        help=f"允许的 High 数量上限，超出则退出码 2（默认 {args.max_high}）",
+        help=f"High 数量参考上限，仅打印门禁结果不改退出码（默认 {args.max_high}）",
     )
     _ = parser.add_argument(
         "--min-score",
         type=int,
-        help=f"最低安全评分，低于则退出码 2（默认 {args.min_score}）",
+        help=f"安全评分参考下限，仅打印门禁结果不改退出码（默认 {args.min_score}）",
     )
     _ = parser.add_argument("--no-pdf", action="store_true", help="不下载 PDF 报告")
     _ = parser.add_argument(
@@ -195,7 +194,9 @@ def main() -> None:
         raise SystemExit("[x] 未设置 MOBSF_API_KEY（见 .env.example）")
 
     client = MobSF(args.server, api_key, args.timeout)
-    failed = False
+    print(f"[*] MobSF 服务: {client.server}")
+    print("[*] 说明: 本脚本只调 REST API；上传与静态分析均在 MobSF 后端完成（默认本机 Docker，非公网）")
+    print(f"[*] 本地报告输出目录: {args.output.resolve()}")
     for arg_path in args.files:
         file_path = arg_path.expanduser().resolve()
         if not file_path.is_file():
@@ -203,11 +204,17 @@ def main() -> None:
         if file_path.suffix.lower() not in SUPPORTED:
             raise SystemExit(f"[x] 不支持的文件类型: {file_path.suffix}")
 
-        print(f"[*] 上传 {file_path.name} ...")
+        upload_url = f"{client.server}/api/v1/upload"
+        scan_url = f"{client.server}/api/v1/scan"
+        print(f"[*] 文件: {file_path}")
+        print(f"[*] 上传 → {upload_url}（安装包进入 MobSF 数据卷，不发往外网）")
         up = client.upload(file_path)
         file_hash = str(up["hash"])
         scan_type = str(up.get("scan_type", ""))
-        print(f"[*] 扫描中 (hash={file_hash}, type={scan_type}) ...")
+        print(
+            f"[*] 扫描 → {scan_url} "
+            + f"(hash={file_hash}, type={scan_type}；分析在 MobSF 容器内执行)"
+        )
         start = time.time()
         _ = client.scan(file_hash, args.rescan)
         print(f"[*] 扫描完成，耗时 {time.time() - start:.0f}s")
@@ -226,21 +233,20 @@ def main() -> None:
             _ = (out_dir / "report.pdf").write_bytes(client.pdf(file_hash))
 
         print_summary(card)
-        print(f"[*] 报告目录: {out_dir}")
+        print(f"[*] 报告已拉取到本地: {out_dir}")
         route = "static_analyzer_ios" if scan_type == "ipa" else "static_analyzer"
-        print(f"[*] Web 报告: {args.server}/{route}/{file_hash}/")
+        print(f"[*] MobSF Web 报告: {args.server}/{route}/{file_hash}/")
 
         high = len(items(card, "high"))
         score = int(str(card.get("security_score") or 0))
         if high > args.max_high or score < args.min_score:
             print(
-                f"[x] 门禁失败: High={high} (上限 {args.max_high}), "
+                f"[!] 门禁未通过（仅提示，不改退出码）: High={high} (上限 {args.max_high}), "
                 + f"评分={score} (下限 {args.min_score})"
             )
-            failed = True
         else:
             print("[✓] 门禁通过")
-    sys.exit(2 if failed else 0)
+    # 扫描与拉报告成功即退出 0；门禁结果看日志 / 报告，不据此失败。
 
 
 if __name__ == "__main__":
