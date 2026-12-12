@@ -74,7 +74,17 @@ adb install -r universal.apk</pre>
               {% else %}
               <h5><i class="fas fa-terminal"></i> ADB（USB 调试）</h5>
               <ol class="mb-2">
-                <li>在手机上开启 <strong>开发者选项</strong> 与 <strong>USB 调试</strong></li>
+                <li>
+                  在手机上开启 <strong>开发者选项</strong> 与 <strong>USB 调试</strong>：
+                  <ol class="mb-1 mt-1" style="list-style-type: lower-alpha;">
+                    <li>打开 <strong>设置 → 关于手机</strong>（部分机型为「我的设备 / 本机信息」）</li>
+                    <li>连续点击 <strong>版本号</strong> / <strong>Build number</strong> 约 7 次，直到提示「您已成为开发者」
+                      <div class="text-muted small">小米 / 红米常点「MIUI 版本」；华为 / 荣耀点「版本号」；三星在「软件信息」里点「构建编号」。</div>
+                    </li>
+                    <li>返回设置，进入 <strong>系统 → 开发者选项</strong>（或「其他设置 / 其他系统设置 → 开发者选项」）</li>
+                    <li>打开 <strong>USB 调试</strong>（如有「USB 安装」也可一并打开）</li>
+                  </ol>
+                </li>
                 <li>用数据线连接电脑，并在手机上点「允许」调试</li>
                 <li>执行：</li>
               </ol>
@@ -97,7 +107,15 @@ adb install -r "{{ file_name }}"</pre>
                 <li>用数据线连接 iPhone，并在手机上点「信任此电脑」</li>
                 <li>把 <code>{{ file_name }}</code> 拖进 Sideloadly，登录 Apple ID，点 Start</li>
                 <li>在 iPhone：<strong>设置 → 通用 → VPN 与设备管理</strong> → 信任你的 Apple ID</li>
-                <li>iOS 16+：打开 <strong>开发者模式</strong>（设置 → 隐私与安全性）</li>
+                <li>
+                  iOS 16+：打开 <strong>开发者模式</strong>：
+                  <ol class="mb-1 mt-1" style="list-style-type: lower-alpha;">
+                    <li>先完成上方安装，使「开发者模式」开关出现在设置里（未装过开发者 App 时该项可能不显示）</li>
+                    <li>打开 <strong>设置 → 隐私与安全性</strong>，滑到页面底部</li>
+                    <li>打开 <strong>开发者模式</strong>，按提示点「重新启动」</li>
+                    <li>重启后在锁屏提示中点「打开」并输入密码确认</li>
+                  </ol>
+                </li>
               </ol>
               <p class="text-muted small mb-3">免费 Apple ID 签名约 7 天失效，需重新签名；推送、App Groups 等权限可能不可用。</p>
 

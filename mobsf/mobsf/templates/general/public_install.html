@@ -178,6 +178,26 @@
       user-select: none;
       margin-right: 0.35em;
     }
+    .adb-callout .adb-steps {
+      margin: 0 0 12px;
+      padding-left: 1.15rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .adb-callout .adb-steps > li { margin: 0.4rem 0; color: var(--text); }
+    .adb-callout .adb-steps ol {
+      margin: 0.35rem 0 0.2rem;
+      padding-left: 1.1rem;
+      list-style-type: lower-alpha;
+      color: var(--muted);
+    }
+    .adb-callout .adb-steps ol li { margin: 0.25rem 0; }
+    .adb-callout .adb-note {
+      display: block;
+      margin-top: 0.2rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -235,7 +255,7 @@
       <p class="hint">用另一台手机扫码即可下载当前安装包</p>
     </section>
 
-    <section class="card guide">
+    <section class="card guide" style="padding: 0;">
       <h2 style="padding: 14px 16px; margin-bottom: 0; padding-bottom: 0;">安装指导</h2>
       {% if platform == 'android' %}
         {% if app_type == 'aab' %}
@@ -256,18 +276,41 @@ adb install -r universal.apk</pre>
         </ol>
         <div class="adb-callout" style="border-left: none;border-right: none; border-bottom: none; border-top-right-radius: 0; border-top-left-radius: 0;">
           <span class="adb-label">也可通过电脑 ADB</span>
+          <ol class="adb-steps">
+            <li>
+              在手机上开启 <strong>开发者选项</strong> 与 <strong>USB 调试</strong>：
+              <ol>
+                <li>打开 <strong>设置 → 关于手机</strong>（部分机型为「我的设备 / 本机信息」）</li>
+                <li>连续点击 <strong>版本号</strong> / <strong>Build number</strong> 约 7 次，直到提示「您已成为开发者」
+                  <span class="adb-note">小米 / 红米常点「MIUI 版本」；华为 / 荣耀点「版本号」；三星在「软件信息」里点「构建编号」。</span>
+                </li>
+                <li>返回设置，进入 <strong>系统 → 开发者选项</strong>（或「其他设置 / 其他系统设置 → 开发者选项」）</li>
+                <li>打开 <strong>USB 调试</strong>（如有「USB 安装」也可一并打开）</li>
+              </ol>
+            </li>
+            <li>用数据线连接电脑，并在手机上点「允许」调试</li>
+            <li>在电脑执行下方命令：</li>
+          </ol>
           <code class="adb-cmd" style="border-radius: 0;"><span class="prompt">$</span>adb install -r "{{ file_name }}"</code>
         </div>
         {% endif %}
       {% elif platform == 'ios' %}
-        <ol>
+        <ol style="margin: 0 25px;">
           <li>在 Mac / PC 安装 <a href="https://sideloadly.io/" style="color:var(--accent)" target="_blank" rel="noopener">Sideloadly</a>（或 AltStore）</li>
           <li>用数据线连接 iPhone，并在手机上点「信任此电脑」</li>
           <li>把下载的 <code>{{ file_name }}</code> 拖进 Sideloadly，登录 Apple ID 后点 Start</li>
           <li>在 iPhone：设置 → 通用 → VPN 与设备管理 → 信任你的 Apple ID</li>
-          <li>iOS 16+：打开开发者模式（设置 → 隐私与安全性）</li>
+          <li>
+            iOS 16+：打开 <strong>开发者模式</strong>：
+            <ol style="list-style-type: lower-alpha; margin: 0.35rem 0 0.2rem; padding-left: 1.1rem; color: var(--muted);">
+              <li style="margin: 0.25rem 0;">先完成上方安装，使「开发者模式」开关出现在设置里（未装过开发者 App 时该项可能不显示）</li>
+              <li style="margin: 0.25rem 0;">打开 <strong style="color: var(--text);">设置 → 隐私与安全性</strong>，滑到页面底部</li>
+              <li style="margin: 0.25rem 0;">打开 <strong style="color: var(--text);">开发者模式</strong>，按提示点「重新启动」</li>
+              <li style="margin: 0.25rem 0;">重启后在锁屏提示中点「打开」并输入密码确认</li>
+            </ol>
+          </li>
         </ol>
-        <p class="muted-note">免费 Apple ID 签名约 7 天失效；若已是企业/开发者签名包，可用 Xcode / Configurator / TestFlight 分发。</p>
+        <p class="muted-note" style="margin: 0; background: rgba(148, 163, 184, 0.06); padding: 14px 14px;border-top: 1px solid var(--line);">免费 Apple ID 签名约 7 天失效；若已是企业/开发者签名包，可用 Xcode / Configurator / TestFlight 分发。</p>
       {% else %}
         <p>下载后按对应平台工具安装该文件。</p>
       {% endif %}
