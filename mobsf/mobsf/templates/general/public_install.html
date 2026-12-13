@@ -143,6 +143,7 @@
       text-align: center;
     }
     #download-qr {
+      position: relative;
       display: inline-block;
       padding: 12px;
       background: #fff;
@@ -150,6 +151,30 @@
       line-height: 0;
     }
     #download-qr img { display: block; max-width: 100%; height: auto; }
+    .qr-platform-badge {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 22%;
+      min-width: 40px;
+      max-width: 56px;
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 0 0 4px #fff;
+      pointer-events: none;
+    }
+    .qr-platform-badge svg {
+      width: 58%;
+      height: 58%;
+      display: block;
+    }
+    .qr-platform-badge.is-android svg { fill: #3ddc84; }
+    .qr-platform-badge.is-ios svg { fill: #111; }
     .hint {
       color: var(--muted);
       font-size: 0.85rem;
@@ -271,8 +296,8 @@
 
     <section class="card qr-block">
       <h2>扫码下载</h2>
-      <div id="download-qr" data-url="{{ download_url }}"></div>
-      <p class="hint">用另一台手机扫码即可下载当前安装包</p>
+      <div id="download-qr" data-url="{{ download_url }}" data-platform="{{ platform }}"></div>
+      <p class="hint">用另一台手机扫码即可下载当前{% if platform == 'ios' %} iOS{% elif platform == 'android' %} Android{% endif %} 安装包</p>
     </section>
 
     <section class="card guide" style="padding: 0;">
@@ -344,11 +369,24 @@ adb install -r universal.apk</pre>
     if (!el || typeof qrcode !== 'function') return;
     var url = el.getAttribute('data-url') || '';
     if (!url) return;
+    var platform = (el.getAttribute('data-platform') || '').toLowerCase();
+    var icons = {
+      android: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.523 15.341a.96.96 0 1 1 0-1.92.96.96 0 0 1 0 1.92zm-11.046 0a.96.96 0 1 1 0-1.92.96.96 0 0 1 0 1.92zm11.405-6.02l1.997-3.46a.417.417 0 0 0-.15-.57.417.417 0 0 0-.57.15l-2.022 3.504A12.05 12.05 0 0 0 12 8.25c-1.79 0-3.47.39-4.937 1.095L5.04 5.841a.417.417 0 0 0-.57-.15.417.417 0 0 0-.15.57l1.997 3.46C3.93 11.03 2.625 13.39 2.4 16.125h19.2c-.225-2.735-1.53-5.095-3.764-6.804z"/></svg>',
+      ios: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.702 12.62c.027 2.94 2.58 3.917 2.608 3.93-.022.07-.408 1.396-1.346 2.767-.811 1.185-1.654 2.365-2.98 2.39-1.303.025-1.723-.773-3.213-.773-1.49 0-1.956.748-3.19.798-1.28.05-2.255-1.282-3.074-2.46C3.75 16.63 2.55 12.57 4.23 9.83c.835-1.36 2.327-2.22 3.946-2.244 1.232-.024 2.396.83 3.213.83.817 0 2.35-1.026 3.962-.875 1.676.14 2.938.956 3.726 2.297-3.25 1.78-2.73 6.42-.375 7.782zM14.61 5.39c.667-.808 1.116-1.93.993-3.048-1.08.043-2.386.72-3.16 1.627-.694.803-1.301 2.086-1.137 3.158 1.2.093 2.43-.61 3.304-1.737z"/></svg>'
+    };
     try {
-      var qr = qrcode(0, 'M');
+      // H ECC so the centre platform badge still scans reliably.
+      var qr = qrcode(0, 'H');
       qr.addData(url);
       qr.make();
       el.innerHTML = qr.createImgTag(5, 8);
+      if (icons[platform]) {
+        var badge = document.createElement('span');
+        badge.className = 'qr-platform-badge is-' + platform;
+        badge.setAttribute('aria-hidden', 'true');
+        badge.innerHTML = icons[platform];
+        el.appendChild(badge);
+      }
     } catch (e) {
       el.textContent = url;
     }

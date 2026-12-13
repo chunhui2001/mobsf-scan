@@ -57,12 +57,38 @@
               {% if public_domain %}
               <div class="col-md-5 text-center">
                 <div id="install-landing-qr"
-                     class="d-inline-block p-2 bg-white border rounded"
-                     data-url="{{ public_domain }}/install/{{ md5 }}/"></div>
-                <div class="small text-muted mt-1">扫码安装</div>
+                     class="qr-with-platform d-inline-block p-2 bg-white border rounded"
+                     data-url="{{ public_domain }}/install/{{ md5 }}/"
+                     data-platform="{{ platform }}"></div>
+                <div class="small text-muted mt-1">扫码安装 · {% if platform == 'ios' %}iOS{% else %}Android{% endif %}</div>
               </div>
               {% endif %}
             </div>
+            <style>
+              .qr-with-platform { position: relative; line-height: 0; }
+              .qr-with-platform img { display: block; max-width: 100%; height: auto; }
+              .qr-platform-badge {
+                position: absolute;
+                left: 50%;
+                top: 50%;
+                transform: translate(-50%, -50%);
+                width: 22%;
+                min-width: 36px;
+                max-width: 52px;
+                aspect-ratio: 1;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #fff;
+                border-radius: 10px;
+                box-shadow: 0 0 0 4px #fff;
+                font-size: clamp(1.1rem, 4.5vw, 1.55rem);
+                line-height: 1;
+                pointer-events: none;
+              }
+              .qr-platform-badge.is-android { color: #3ddc84; }
+              .qr-platform-badge.is-ios { color: #111; }
+            </style>
 
             {% if platform == 'android' %}
               {% if app_type == 'aab' %}
@@ -212,11 +238,22 @@ adb install -r "{{ file_name }}"</pre>
   if (!el || typeof qrcode !== 'function') return;
   var url = el.getAttribute('data-url') || '';
   if (!url) return;
+  var platform = (el.getAttribute('data-platform') || '').toLowerCase();
   try {
-    var qr = qrcode(0, 'M');
+    // H ECC so the centre platform badge still scans reliably.
+    var qr = qrcode(0, 'H');
     qr.addData(url);
     qr.make();
     el.innerHTML = qr.createImgTag(4, 8);
+    if (platform === 'android' || platform === 'ios') {
+      var badge = document.createElement('span');
+      badge.className = 'qr-platform-badge is-' + platform;
+      badge.setAttribute('aria-hidden', 'true');
+      badge.innerHTML = platform === 'ios'
+        ? '<i class="fab fa-apple"></i>'
+        : '<i class="fab fa-android"></i>';
+      el.appendChild(badge);
+    }
   } catch (e) {
     el.textContent = url;
   }

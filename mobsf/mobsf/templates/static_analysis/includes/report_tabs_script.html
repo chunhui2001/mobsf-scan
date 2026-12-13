@@ -16,10 +16,8 @@
     installTab.setAttribute('aria-selected', toInstall ? 'true' : 'false');
 
     if (history.replaceState) {
-      history.replaceState(null, '', toInstall ? '#install' : (location.pathname + location.search));
-    }
-    if (!toInstall) {
-      // keep sidebar anchors working after returning to Scores
+      var base = location.pathname + location.search;
+      history.replaceState(null, '', toInstall ? (base + '#install') : base);
     }
   }
 

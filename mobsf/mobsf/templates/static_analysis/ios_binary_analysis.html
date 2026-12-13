@@ -1853,8 +1853,13 @@
 <script src="{% static "others/js/suppression.js" %}"></script>
 <script>
 
-  // Remove rescan parameter
-  window.history.replaceState({}, '', window.location.pathname);
+  // Remove rescan query param; keep hash (e.g. #install) so tab state survives refresh
+  (function () {
+    var url = new URL(window.location.href);
+    if (!url.searchParams.has('rescan') && !url.search) return;
+    url.searchParams.delete('rescan');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  })();
 
 
   // Globals
