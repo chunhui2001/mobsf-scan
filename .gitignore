@@ -1,0 +1,8 @@
+.env
+reports/
+work/
+build.log
+*.apk
+*.aab
+*.ipa
+__pycache__/

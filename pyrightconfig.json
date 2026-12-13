@@ -1,0 +1,6 @@
+{
+  "include": ["scripts"],
+  "exclude": ["mobsf", "reports", "work", "**/__pycache__"],
+  "ignore": ["mobsf"],
+  "pythonVersion": "3.9"
+}

@@ -1,0 +1,37 @@
+name: mobsf-scan
+
+services:
+  mobsf:
+    build:
+      context: ./mobsf
+      dockerfile: Dockerfile
+    image: mobsf-scan/mobsf:local
+    container_name: mobsf
+    restart: unless-stopped
+    ports:
+      # 仅绑定本机，不要暴露到公网
+      # - "127.0.0.1:${MOBSF_PORT:-8000}:8000"
+      - "0.0.0.0:${MOBSF_PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - mobsf_data:/home/mobsf/.MobSF
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/login/"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks:
+      br0:
+        ipv4_address: 172.16.197.231
+
+volumes:
+  mobsf_data:
+
+networks:
+  br0:
+    external: true
