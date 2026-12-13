@@ -86,13 +86,30 @@
     }
     .meta {
       display: grid;
-      grid-template-columns: 88px 1fr;
-      gap: 8px 10px;
+      /* max-content keeps every value on one vertical edge; minmax(0,1fr) lets long hashes wrap. */
+      grid-template-columns: max-content minmax(0, 1fr);
+      column-gap: 1rem;
+      row-gap: 0.55rem;
+      align-items: start;
       font-size: 0.92rem;
+      line-height: 1.45;
     }
-    .meta dt { color: var(--muted); margin: 0; }
-    .meta dd { margin: 0; word-break: break-all; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.86em; }
+    .meta dt {
+      color: var(--muted);
+      margin: 0;
+      white-space: nowrap;
+    }
+    .meta dd {
+      margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-all;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: inherit;
+      letter-spacing: -0.01em;
+    }
     .guide ol, .guide ul {
       margin: 0;
       padding-left: 1.2rem;
