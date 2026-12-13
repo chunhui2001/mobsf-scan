@@ -11,20 +11,20 @@
 <link href="{% static "others/css/report.css" %}" rel="stylesheet">
 <style>
 .scans-table td {
-  vertical-align: middle;
+  vertical-align: top;
 }
 .scans-table th:nth-child(1),
 .scans-table td:nth-child(1) {
-  /* Give APP room for SHA256 / metadata; other columns stay compact. */
-  width: 48%;
-  min-width: 28rem;
+  /* APP column holds name / package / MD5 / build meta; hashes live on detail & landing pages. */
+  width: 42%;
+  min-width: 22rem;
 }
 .scan-app {
   display: flex;
   align-items: flex-start;
   gap: .85rem;
-  min-width: 26rem;
-  max-width: 44rem;
+  min-width: 20rem;
+  max-width: 36rem;
 }
 .scan-app > div {
   min-width: 0;
@@ -233,8 +233,6 @@ body.dark-mode .scan-type i {
                                   <div class="scan-meta mt-1">
                                     <i class="far fa-file"></i> {{ e.FILE_NAME }}{% if e.SIZE %} <span class="scan-size">&middot; {{ e.SIZE }}</span>{% endif %}<br/>
                                     <span title="MD5">MD5 <span class="mono">{{ e.MD5 }}</span></span>
-                                    {% if e.SHA1 %}<br/><span title="SHA1">SHA1 <span class="mono">{{ e.SHA1 }}</span></span>{% endif %}
-                                    {% if e.SHA256 %}<br/><span title="SHA256">SHA256 <span class="mono">{{ e.SHA256 }}</span></span>{% endif %}
                                     {% if e.RUNTIME_VERSION %}<br/>
                                     <span title="Expo Updates runtimeVersion">runtimeVersion <span class="mono">{{ e.RUNTIME_VERSION }}</span></span>
                                     {% endif %}
