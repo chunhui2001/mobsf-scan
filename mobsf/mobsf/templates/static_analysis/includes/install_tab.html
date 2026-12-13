@@ -56,38 +56,132 @@
               </div>
               {% if public_domain %}
               <div class="col-md-5 text-center">
-                <div id="install-landing-qr"
-                     class="qr-with-platform d-inline-block p-2 bg-white border rounded"
-                     data-url="{{ public_domain }}/install/{{ md5 }}/"
-                     data-platform="{{ platform }}"></div>
-                <div class="small text-muted mt-1">扫码安装 · {% if platform == 'ios' %}iOS{% else %}Android{% endif %}</div>
+                <figure class="qr-plate qr-plate--{{ platform }}">
+                  <div class="qr-plate__frame">
+                    <div id="install-landing-qr"
+                         class="qr-plate__code"
+                         data-url="{{ public_domain }}/install/{{ md5 }}/"
+                         data-platform="{{ platform }}"></div>
+                  </div>
+                  <figcaption class="qr-plate__caption">
+                    <span class="qr-plate__action">扫码安装</span>
+                    <span class="qr-plate__platform">
+                      {% if platform == 'ios' %}
+                      <i class="fab fa-apple" aria-hidden="true"></i> iOS
+                      {% else %}
+                      <i class="fab fa-android" aria-hidden="true"></i> Android
+                      {% endif %}
+                    </span>
+                  </figcaption>
+                </figure>
               </div>
               {% endif %}
             </div>
             <style>
-              .qr-with-platform { position: relative; line-height: 0; }
-              .qr-with-platform img { display: block; max-width: 100%; height: auto; }
+              .qr-plate {
+                --qr-accent: #64748b;
+                --qr-wash: rgba(100, 116, 139, 0.08);
+                --qr-ink: #0f172a;
+                display: inline-flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 0.7rem;
+                margin: 0;
+                max-width: 100%;
+              }
+              .qr-plate--android {
+                --qr-accent: #1f9d55;
+                --qr-wash: rgba(61, 220, 132, 0.12);
+                --qr-ink: #14532d;
+              }
+              .qr-plate--ios {
+                --qr-accent: #334155;
+                --qr-wash: rgba(15, 23, 42, 0.06);
+                --qr-ink: #0f172a;
+              }
+              .qr-plate__frame {
+                position: relative;
+                padding: 14px;
+                background:
+                  linear-gradient(#fff, #fff) padding-box,
+                  linear-gradient(160deg, var(--qr-accent), transparent 55%) border-box;
+                border: 1.5px solid transparent;
+                border-radius: 18px;
+                box-shadow:
+                  0 1px 0 rgba(15, 23, 42, 0.04),
+                  0 12px 28px -18px rgba(15, 23, 42, 0.35);
+              }
+              .qr-plate__frame::before {
+                content: "";
+                position: absolute;
+                inset: 6px;
+                border-radius: 13px;
+                background: var(--qr-wash);
+                pointer-events: none;
+                z-index: 0;
+              }
+              .qr-plate__code {
+                position: relative;
+                z-index: 1;
+                line-height: 0;
+                border-radius: 10px;
+                overflow: hidden;
+                background: #fff;
+              }
+              .qr-plate__code img {
+                display: block;
+                max-width: min(188px, 100%);
+                height: auto;
+              }
               .qr-platform-badge {
                 position: absolute;
                 left: 50%;
                 top: 50%;
                 transform: translate(-50%, -50%);
-                width: 22%;
-                min-width: 36px;
-                max-width: 52px;
+                width: 24%;
+                min-width: 40px;
+                max-width: 54px;
                 aspect-ratio: 1;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 background: #fff;
-                border-radius: 10px;
-                box-shadow: 0 0 0 4px #fff;
-                font-size: clamp(1.1rem, 4.5vw, 1.55rem);
+                border-radius: 50%;
+                border: 1.5px solid color-mix(in srgb, var(--qr-accent) 35%, #fff);
+                box-shadow:
+                  0 0 0 5px #fff,
+                  0 6px 14px -8px rgba(15, 23, 42, 0.35);
+                font-size: clamp(1.15rem, 4.8vw, 1.45rem);
                 line-height: 1;
+                color: var(--qr-accent);
                 pointer-events: none;
               }
-              .qr-platform-badge.is-android { color: #3ddc84; }
-              .qr-platform-badge.is-ios { color: #111; }
+              .qr-plate--ios .qr-platform-badge { color: #0f172a; }
+              .qr-plate__caption {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 0.2rem;
+                line-height: 1.2;
+              }
+              .qr-plate__action {
+                font-size: 0.68rem;
+                font-weight: 600;
+                letter-spacing: 0.14em;
+                text-transform: uppercase;
+                color: #94a3b8;
+              }
+              .qr-plate__platform {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.35rem;
+                font-size: 0.95rem;
+                font-weight: 700;
+                color: var(--qr-ink);
+                letter-spacing: -0.01em;
+              }
+              .qr-plate__platform i { font-size: 0.95em; color: var(--qr-accent); }
+              .qr-plate--ios .qr-plate__platform i { color: #0f172a; }
             </style>
 
             {% if platform == 'android' %}
@@ -247,7 +341,7 @@ adb install -r "{{ file_name }}"</pre>
     el.innerHTML = qr.createImgTag(4, 8);
     if (platform === 'android' || platform === 'ios') {
       var badge = document.createElement('span');
-      badge.className = 'qr-platform-badge is-' + platform;
+      badge.className = 'qr-platform-badge';
       badge.setAttribute('aria-hidden', 'true');
       badge.innerHTML = platform === 'ios'
         ? '<i class="fab fa-apple"></i>'

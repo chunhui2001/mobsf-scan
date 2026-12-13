@@ -142,43 +142,112 @@
     .qr-block {
       text-align: center;
     }
+    .qr-block[data-platform="android"] {
+      --qr-accent: #34d399;
+      --qr-wash: rgba(52, 211, 153, 0.14);
+      --qr-ink: #ecfdf5;
+    }
+    .qr-block[data-platform="ios"] {
+      --qr-accent: #94a3b8;
+      --qr-wash: rgba(148, 163, 184, 0.12);
+      --qr-ink: #f1f5f9;
+    }
+    .qr-plate {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.85rem;
+      margin: 4px 0 2px;
+    }
+    .qr-plate__frame {
+      position: relative;
+      padding: 16px;
+      background:
+        linear-gradient(#fff, #fff) padding-box,
+        linear-gradient(155deg, var(--qr-accent, #38bdf8), transparent 60%) border-box;
+      border: 1.5px solid transparent;
+      border-radius: 20px;
+      box-shadow:
+        0 0 0 1px rgba(148, 163, 184, 0.08),
+        0 18px 40px -24px rgba(2, 6, 23, 0.9);
+    }
+    .qr-plate__frame::before {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border-radius: 14px;
+      background: var(--qr-wash, rgba(56, 189, 248, 0.1));
+      pointer-events: none;
+      z-index: 0;
+    }
     #download-qr {
       position: relative;
-      display: inline-block;
-      padding: 12px;
-      background: #fff;
-      border-radius: 12px;
+      z-index: 1;
+      display: block;
       line-height: 0;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
     }
-    #download-qr img { display: block; max-width: 100%; height: auto; }
+    #download-qr img { display: block; max-width: min(220px, 72vw); height: auto; }
     .qr-platform-badge {
       position: absolute;
       left: 50%;
       top: 50%;
       transform: translate(-50%, -50%);
-      width: 22%;
-      min-width: 40px;
-      max-width: 56px;
+      width: 24%;
+      min-width: 44px;
+      max-width: 58px;
       aspect-ratio: 1;
       display: flex;
       align-items: center;
       justify-content: center;
       background: #fff;
-      border-radius: 12px;
-      box-shadow: 0 0 0 4px #fff;
+      border-radius: 50%;
+      border: 1.5px solid color-mix(in srgb, var(--qr-accent, #38bdf8) 40%, #fff);
+      box-shadow:
+        0 0 0 5px #fff,
+        0 8px 16px -10px rgba(15, 23, 42, 0.45);
       pointer-events: none;
     }
     .qr-platform-badge svg {
-      width: 58%;
-      height: 58%;
+      width: 54%;
+      height: 54%;
       display: block;
+      fill: #0f172a;
     }
-    .qr-platform-badge.is-android svg { fill: #3ddc84; }
-    .qr-platform-badge.is-ios svg { fill: #111; }
+    .qr-block[data-platform="android"] .qr-platform-badge svg { fill: #059669; }
+    .qr-plate__caption {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.25rem;
+    }
+    .qr-plate__action {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .qr-plate__platform {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--qr-ink, var(--text));
+      letter-spacing: -0.015em;
+    }
+    .qr-plate__platform svg {
+      width: 1em;
+      height: 1em;
+      fill: var(--qr-accent, var(--accent));
+    }
     .hint {
       color: var(--muted);
       font-size: 0.85rem;
-      margin: 10px 0 0;
+      margin: 12px 0 0;
     }
     .muted-note {
       color: var(--muted);
@@ -294,10 +363,27 @@
 
     <a class="cta" href="{{ download_url }}">下载 {{ file_name }}</a>
 
-    <section class="card qr-block">
+    <section class="card qr-block" data-platform="{{ platform }}">
       <h2>扫码下载</h2>
-      <div id="download-qr" data-url="{{ download_url }}" data-platform="{{ platform }}"></div>
-      <p class="hint">用另一台手机扫码即可下载当前{% if platform == 'ios' %} iOS{% elif platform == 'android' %} Android{% endif %} 安装包</p>
+      <figure class="qr-plate">
+        <div class="qr-plate__frame">
+          <div id="download-qr" data-url="{{ download_url }}" data-platform="{{ platform }}"></div>
+        </div>
+        <figcaption class="qr-plate__caption">
+          <span class="qr-plate__platform">
+            {% if platform == 'ios' %}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.702 12.62c.027 2.94 2.58 3.917 2.608 3.93-.022.07-.408 1.396-1.346 2.767-.811 1.185-1.654 2.365-2.98 2.39-1.303.025-1.723-.773-3.213-.773-1.49 0-1.956.748-3.19.798-1.28.05-2.255-1.282-3.074-2.46C3.75 16.63 2.55 12.57 4.23 9.83c.835-1.36 2.327-2.22 3.946-2.244 1.232-.024 2.396.83 3.213.83.817 0 2.35-1.026 3.962-.875 1.676.14 2.938.956 3.726 2.297-3.25 1.78-2.73 6.42-.375 7.782zM14.61 5.39c.667-.808 1.116-1.93.993-3.048-1.08.043-2.386.72-3.16 1.627-.694.803-1.301 2.086-1.137 3.158 1.2.093 2.43-.61 3.304-1.737z"/></svg>
+            iOS
+            {% elif platform == 'android' %}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.523 15.341a.96.96 0 1 1 0-1.92.96.96 0 0 1 0 1.92zm-11.046 0a.96.96 0 1 1 0-1.92.96.96 0 0 1 0 1.92zm11.405-6.02l1.997-3.46a.417.417 0 0 0-.15-.57.417.417 0 0 0-.57.15l-2.022 3.504A12.05 12.05 0 0 0 12 8.25c-1.79 0-3.47.39-4.937 1.095L5.04 5.841a.417.417 0 0 0-.57-.15.417.417 0 0 0-.15.57l1.997 3.46C3.93 11.03 2.625 13.39 2.4 16.125h19.2c-.225-2.735-1.53-5.095-3.764-6.804z"/></svg>
+            Android
+            {% else %}
+            安装包
+            {% endif %}
+          </span>
+        </figcaption>
+      </figure>
+      <p class="hint">用另一台手机扫码，下载当前安装包</p>
     </section>
 
     <section class="card guide" style="padding: 0;">
@@ -382,7 +468,7 @@ adb install -r universal.apk</pre>
       el.innerHTML = qr.createImgTag(5, 8);
       if (icons[platform]) {
         var badge = document.createElement('span');
-        badge.className = 'qr-platform-badge is-' + platform;
+        badge.className = 'qr-platform-badge';
         badge.setAttribute('aria-hidden', 'true');
         badge.innerHTML = icons[platform];
         el.appendChild(badge);
