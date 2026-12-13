@@ -219,6 +219,9 @@
         <dt>版本</dt><dd>{{ version_name }}</dd>
         {% endif %}
         <dt>类型</dt><dd>{{ app_type|upper }}{% if platform != 'unknown' %} · {{ platform|upper }}{% endif %}</dd>
+        {% if min_os_requirement %}
+        <dt>最低系统</dt><dd>{{ min_os_requirement }}</dd>
+        {% endif %}
         {% if package_name %}
         <dt>包名</dt><dd class="mono">{{ package_name }}</dd>
         {% endif %}
@@ -295,21 +298,21 @@ adb install -r universal.apk</pre>
         </div>
         {% endif %}
       {% elif platform == 'ios' %}
-        <ol style="margin: 0 25px;">
+        <ol style="margin: 14px 16px;margin-left: 25px;">
           <li>在 Mac / PC 安装 <a href="https://sideloadly.io/" style="color:var(--accent)" target="_blank" rel="noopener">Sideloadly</a>（或 AltStore）</li>
           <li>用数据线连接 iPhone，并在手机上点「信任此电脑」</li>
           <li>把下载的 <code>{{ file_name }}</code> 拖进 Sideloadly，登录 Apple ID 后点 Start</li>
           <li>在 iPhone：设置 → 通用 → VPN 与设备管理 → 信任你的 Apple ID</li>
-          <li>
-            iOS 16+：打开 <strong>开发者模式</strong>：
-            <ol style="list-style-type: lower-alpha; margin: 0.35rem 0 0.2rem; padding-left: 1.1rem; color: var(--muted);">
-              <li style="margin: 0.25rem 0;">先完成上方安装，使「开发者模式」开关出现在设置里（未装过开发者 App 时该项可能不显示）</li>
-              <li style="margin: 0.25rem 0;">打开 <strong style="color: var(--text);">设置 → 隐私与安全性</strong>，滑到页面底部</li>
-              <li style="margin: 0.25rem 0;">打开 <strong style="color: var(--text);">开发者模式</strong>，按提示点「重新启动」</li>
-              <li style="margin: 0.25rem 0;">重启后在锁屏提示中点「打开」并输入密码确认</li>
-            </ol>
-          </li>
         </ol>
+        <div class="adb-callout" style="border-left: none;border-right: none; border-bottom: none; border-top-right-radius: 0; border-top-left-radius: 0;">
+          <span class="adb-label">iOS 16+：打开 开发者模式</span>
+          <ol class="adb-steps" style="margin-bottom: 0;">
+            <li>先完成上方安装，使「开发者模式」开关出现在设置里（未装过开发者 App 时该项可能不显示）</li>
+            <li>打开 <strong>设置 → 隐私与安全性</strong>，滑到页面底部</li>
+            <li>打开 <strong>开发者模式</strong>，按提示点「重新启动」</li>
+            <li>重启后在锁屏提示中点「打开」并输入密码确认</li>
+          </ol>
+        </div>
         <p class="muted-note" style="margin: 0; background: rgba(148, 163, 184, 0.06); padding: 14px 14px;border-top: 1px solid var(--line);">免费 Apple ID 签名约 7 天失效；若已是企业/开发者签名包，可用 Xcode / Configurator / TestFlight 分发。</p>
       {% else %}
         <p>下载后按对应平台工具安装该文件。</p>

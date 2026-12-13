@@ -43,6 +43,11 @@ from mobsf.MobSF.utils import (
 from mobsf.MobSF.build_info import get_build_info
 from mobsf.MobSF.expo_runtime import get_expo_runtime_version
 from mobsf.MobSF.init import api_key
+from mobsf.MobSF.min_os import (
+    android_min_label,
+    format_min_os_requirement,
+    ios_min_label,
+)
 from mobsf.MobSF.security import is_safe_path, sanitize_filename, sanitize_svg
 from mobsf.MobSF.views.helpers import FileType
 from mobsf.MobSF.views.scanning import Scanning
@@ -85,6 +90,8 @@ register.filter('http_url', http_url)
 register.filter('replace', replace)
 register.filter('expo_runtime_version', get_expo_runtime_version)
 register.filter('build_info', get_build_info)
+register.filter('android_min_label', android_min_label)
+register.filter('ios_min_label', ios_min_label)
 
 
 @register.simple_tag(takes_context=True)
@@ -643,6 +650,8 @@ def _package_summary(checksum):
     icon_path = ''
     sha1 = ''
     sha256 = ''
+    min_sdk = ''
+    min_os_version = ''
     if platform == 'android':
         entry = StaticAnalyzerAndroid.objects.filter(MD5=checksum).first()
         if entry:
@@ -651,6 +660,7 @@ def _package_summary(checksum):
             icon_path = entry.ICON_PATH or ''
             sha1 = entry.SHA1 or ''
             sha256 = entry.SHA256 or ''
+            min_sdk = entry.MIN_SDK or ''
     elif platform == 'ios':
         entry = StaticAnalyzerIOS.objects.filter(MD5=checksum).first()
         if entry:
@@ -659,11 +669,17 @@ def _package_summary(checksum):
             icon_path = entry.ICON_PATH or ''
             sha1 = entry.SHA1 or ''
             sha256 = entry.SHA256 or ''
+            min_os_version = entry.MIN_OS_VERSION or ''
 
     public_domain = getattr(settings, 'PUBLIC_DOMAIN', '') or ''
     download_url = (
         f'{public_domain}/install/{checksum}/download/'
         if public_domain else f'/install/{checksum}/download/'
+    )
+    min_os_requirement = format_min_os_requirement(
+        platform=platform,
+        min_sdk=min_sdk,
+        min_os_version=min_os_version,
     )
     return {
         'md5': checksum,
@@ -679,6 +695,9 @@ def _package_summary(checksum):
         'icon_data_url': _icon_data_url(icon_path),
         'sha1': sha1,
         'sha256': sha256,
+        'min_sdk': min_sdk,
+        'min_os_version': min_os_version,
+        'min_os_requirement': min_os_requirement,
         'runtime_version': get_expo_runtime_version(checksum),
         'build_info': get_build_info(checksum),
         'timestamp': robj.TIMESTAMP,

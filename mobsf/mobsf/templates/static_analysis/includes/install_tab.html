@@ -13,6 +13,11 @@
               {% if package_name %} · <span class="mono">{{ package_name }}</span>{% endif %}
               {% if bundle_id %} · <span class="mono">{{ bundle_id }}</span>{% endif %}
               <br/>
+              {% if platform == 'android' and min_sdk %}
+              最低系统 {{ min_sdk|android_min_label }}<br/>
+              {% elif platform == 'ios' and min_os_version %}
+              最低系统 {{ min_os_version|ios_min_label }}<br/>
+              {% endif %}
               MD5 <span class="mono">{{ md5 }}</span>
               {% if size %} · {{ size }}{% endif %}
               {% if sha1 %}<br/>SHA1 <span class="mono">{{ sha1 }}</span>{% endif %}

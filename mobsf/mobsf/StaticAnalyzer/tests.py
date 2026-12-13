@@ -1547,3 +1547,82 @@ class RescanWithoutStoredReportTests(TestCase):
             'update', app_dict, defaultdict(str), defaultdict(str))
         self.assertTrue(
             StaticAnalyzerIOS.objects.filter(MD5=self.md5).exists())
+
+
+class IOSIconAnalysisTests(SimpleTestCase):
+    """IPA icon discovery for Expo / asset-catalog style bundles."""
+
+    PNG_SAMPLE = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'
+
+    def test_icon_basenames_from_plist_expo_style(self):
+        from mobsf.StaticAnalyzer.views.ios.icon_analysis import (
+            icon_basenames_from_plist,
+        )
+        names = icon_basenames_from_plist({
+            'CFBundleIcons': {
+                'CFBundlePrimaryIcon': {
+                    'CFBundleIconFiles': ['expo60x60'],
+                    'CFBundleIconName': 'expo',
+                },
+            },
+            'CFBundleIcons~ipad': {
+                'CFBundlePrimaryIcon': {
+                    'CFBundleIconFiles': ['expo60x60', 'expo76x76'],
+                },
+            },
+        })
+        self.assertEqual(
+            names, ['expo', 'expo60x60', 'expo76x76'])
+
+    def test_find_ipa_icon_uses_cfbundle_icon_files(self):
+        import tempfile
+        from plistlib import dump as plist_dump
+        from mobsf.StaticAnalyzer.views.ios.icon_analysis import (
+            find_ipa_icon_file,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app_root = Path(tmp)
+            with open(app_root / 'Info.plist', 'wb') as fp:
+                plist_dump({
+                    'CFBundleIcons': {
+                        'CFBundlePrimaryIcon': {
+                            'CFBundleIconFiles': ['expo60x60'],
+                            'CFBundleIconName': 'expo',
+                        },
+                    },
+                }, fp)
+            small = app_root / 'expo60x60@2x.png'
+            large = app_root / 'expo76x76@2x~ipad.png'
+            small.write_bytes(self.PNG_SAMPLE + b'\x00' * 10)
+            large.write_bytes(self.PNG_SAMPLE + b'\x00' * 200)
+            # Also write a legacy AppIcon that must lose to the larger Expo PNG
+            (app_root / 'AppIcon60x60@2x.png').write_bytes(
+                self.PNG_SAMPLE + b'\x00' * 50)
+            resolved = find_ipa_icon_file(app_root)
+            self.assertEqual(resolved, large)
+
+    def test_find_ipa_icon_falls_back_to_appicon(self):
+        import tempfile
+        from mobsf.StaticAnalyzer.views.ios.icon_analysis import (
+            find_ipa_icon_file,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app_root = Path(tmp)
+            icon = app_root / 'AppIcon60x60@2x.png'
+            icon.write_bytes(self.PNG_SAMPLE)
+            resolved = find_ipa_icon_file(app_root)
+            self.assertEqual(resolved, icon)
+
+    def test_rejects_path_traversal_icon_names(self):
+        from mobsf.StaticAnalyzer.views.ios.icon_analysis import (
+            icon_basenames_from_plist,
+        )
+        names = icon_basenames_from_plist({
+            'CFBundleIcons': {
+                'CFBundlePrimaryIcon': {
+                    'CFBundleIconFiles': ['../evil', 'ok'],
+                    'CFBundleIconName': '../../x',
+                },
+            },
+        })
+        self.assertEqual(names, ['ok'])
