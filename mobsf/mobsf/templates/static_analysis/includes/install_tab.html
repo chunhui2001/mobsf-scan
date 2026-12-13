@@ -227,6 +227,126 @@ adb install -r "{{ file_name }}"</pre>
             {% endif %}
 
             <hr class="my-4"/>
+            <h4 class="mb-2"><i class="fas fa-network-wired"></i> 真机网络排查</h4>
+            <p class="text-muted mb-3">
+              安装到物理机后，若页面空白、接口失败、资源或 WebView 无法加载，多为域名解析、代理、证书或出网策略问题。
+              可用下方工具对照「请求是否发出 → DNS 是否成功 → TLS / HTTPS 是否失败 → 目标域名是否被拦」。
+            </p>
+            <div class="alert alert-light border mb-3" role="note">
+              <strong>先排除环境：</strong>手机与电脑连同一可出网 Wi‑Fi；关闭 VPN / 公司代理；对比同包在模拟器是否正常。
+              若仅真机失败，优先查 DNS、HTTPS 证书校验与目标域名可达性。
+            </div>
+
+            <h5><i class="fas fa-search"></i> Charles（HTTPS 代理抓包）</h5>
+            <p class="mb-2">适合看具体 URL、状态码、证书错误与响应体。</p>
+            <ol class="mb-2">
+              <li>
+                电脑安装 <a href="https://www.charlesproxy.com/" target="_blank" rel="noopener">Charles</a>，
+                菜单 <strong>Proxy → Proxy Settings</strong> 确认 HTTP Proxy 端口（默认 <code>8888</code>）。
+              </li>
+              <li>
+                查看本机局域网 IP（macOS：系统设置 → 网络；或 <code>ipconfig getifaddr en0</code>）。
+              </li>
+              <li>
+                手机连到与电脑同一 Wi‑Fi，为该网络配置<strong>手动 HTTP 代理</strong>（主机 = 电脑局域网 IP，端口 = <code>8888</code>）：
+                <ul class="mb-1 mt-1">
+                  <li>
+                    <strong>iOS</strong>：设置 → Wi‑Fi → 点当前网络右侧 ⓘ → 滑到「HTTP 代理」→ 选「手动」→
+                    「服务器」填电脑 IP、「端口」填 <code>8888</code> → 保存。鉴权一般留空。
+                  </li>
+                  <li>
+                    <strong>Android</strong>：设置 → 网络和互联网 → Internet / WLAN → 长按或点当前 Wi‑Fi →
+                    修改网络 / 高级选项 → 代理选「手动」→ 代理主机名填电脑 IP、代理端口填 <code>8888</code> → 保存。
+                    <div class="text-muted small">路径因厂商略有差异（如「WLAN → 当前网络 → 高级 → 代理」）。</div>
+                  </li>
+                </ul>
+                配置后在 Charles 弹出「Allow」时点允许该设备；再用手机浏览器访问任意网页，确认 Charles 能看到请求后，再打开 App 复现问题。
+              </li>
+              <li>
+                若需看 HTTPS 明文，在 Charles 中启用 SSL Proxying：
+                <ol class="mb-1 mt-1" style="list-style-type: lower-alpha;">
+                  <li>菜单 <strong>Proxy → SSL Proxying Settings…</strong></li>
+                  <li>勾选 <strong>Enable SSL Proxying</strong></li>
+                  <li>在左侧 <strong>Include</strong> 点 <strong>Add</strong></li>
+                  <li>
+                    弹出 <strong>Edit Location</strong>：
+                    <strong>Host</strong> 填 <code>*</code>（先匹配全部域名排查），
+                    <strong>Port</strong> 可留空（空字段表示匹配任意端口）→ 点 <strong>OK</strong>
+                  </li>
+                  <li>回到 SSL Proxying Settings 再点 <strong>OK</strong> 保存</li>
+                  <li>确认问题域名后，把 Include 里的 <code>*</code> 改成具体 Host（如 <code>api.example.com</code>），避免长期解密全部流量</li>
+                </ol>
+              </li>
+              <li>
+                手机浏览器访问 <code>http://chls.pro/ssl</code> 下载 / 安装 Charles 根证书：
+                <ul class="mb-1 mt-1">
+                  <li>
+                    <strong>Android</strong>（含三星等）：若弹出「无法安装 CA 证书 / 必须在设置中安装」，属系统限制，按下面手动安装：
+                    <ol class="mb-1 mt-1" style="list-style-type: lower-alpha;">
+                      <li>点「确定」关闭提示；确认证书文件已下载到本机（常见为 <code>charles-proxy-ssl-proxying-certificate.pem</code>）</li>
+                      <li>打开 <strong>设置 → 生物识别和安全性 / 安全性与隐私 → 更多安全设置 / 加密与凭据 → 从存储设备安装 / 安装证书 → CA 证书</strong></li>
+                      <li>按提示选中刚下载的 Charles 证书文件，命名后完成安装（证书用途选「VPN 和应用」或「CA 证书」）</li>
+                      <li>三星路径示例：设置 → 生物识别和安全性 → 其他安全设置 → 从设备存储空间安装证书 → CA 证书</li>
+                    </ol>
+                    <div class="text-muted small">路径因 Android 版本 / 厂商略有差异；也可在设置搜索「CA 证书」或「安装证书」。</div>
+                  </li>
+                  <li>
+                    <strong>iOS</strong>：下载描述文件后，设置 → 已下载的描述文件 → 安装；再到
+                    设置 → 通用 → 关于本机 → <strong>证书信任设置</strong> 中开启对该根证书的完全信任。
+                  </li>
+                </ul>
+              </li>
+              <li>
+                在 Charles 中筛选失败请求，重点看：
+                <ul class="mb-1 mt-1">
+                  <li>相关域名是否出现、是否 <code>DNS failed</code> / <code>Connection refused</code> / 超时</li>
+                  <li>接口状态码（4xx / 5xx）与证书告警</li>
+                  <li>是否被公司网关、DNS 劫持或 SSL Pinning 阻断（后者表现为握手失败、空响应）</li>
+                </ul>
+              </li>
+            </ol>
+            <p class="text-muted small mb-3">
+              排查结束后关闭手机代理并删除 Charles 证书。若 App 启用了 Certificate Pinning，Charles 可能解不开 TLS，需改用 Wireshark 看握手/DNS，或在调试包关闭 Pinning。
+            </p>
+
+            <h5><i class="fas fa-water"></i> Wireshark（链路层抓包）</h5>
+            <p class="mb-2">适合确认 DNS 查询、TCP/TLS 握手是否到达目标，以及无代理场景下的丢包 / 重置。</p>
+            <ol class="mb-2">
+              <li>
+                电脑安装 <a href="https://www.wireshark.org/" target="_blank" rel="noopener">Wireshark</a>，
+                在与手机同一网段的网卡上开始捕获（有线 / Wi‑Fi 接口）。
+              </li>
+              <li>
+                若手机流量不经过电脑：可用手机热点让电脑上网，或在路由器做镜像；
+                也可用 <code>adb shell tcpdump</code>（需 root）/ 远程抓包把 pcap 拉回 Wireshark。
+              </li>
+              <li>
+                常用显示过滤器（按实际域名 / IP 替换）：
+              </li>
+            </ol>
+            <pre>dns
+dns.qry.name contains "example"
+tls.handshake.type == 1
+ip.addr == x.x.x.x
+tcp.flags.reset == 1
+http || tls</pre>
+            <ol start="4" class="mb-2">
+              <li>
+                对照排查结论：
+                <ul class="mb-1 mt-1">
+                  <li>无 DNS 应答 / NXDOMAIN → 域名或内网 DNS 问题</li>
+                  <li>有 DNS 但无 TCP SYN-ACK → 防火墙 / 路由 / 目标不可达</li>
+                  <li>TLS Alert / 握手中断 → 证书、SNI、中间人检测或 Pinning</li>
+                  <li>TCP RST / 重传过多 → 链路不稳或策略重置连接</li>
+                </ul>
+              </li>
+              <li>将可疑流导出为 pcap，连同 Charles 中失败 URL、时间戳一并交给网络 / 客户端同学。</li>
+            </ol>
+            <p class="text-muted small mb-3">
+              Wireshark 默认看不到 HTTPS 明文；与 Charles 分工是：Charles 看应用层失败细节，Wireshark 看 DNS / 握手 / 连通性。
+            </p>
+
+            <hr class="my-4"/>
             <h4 class="mb-2"><i class="fas fa-store"></i> 上架指导</h4>
             <p class="text-muted mb-3">
               从构建产物到商店上线的完整流程。当前页面对应其中的<strong>安全扫描 / 人工复核</strong>环节；
