@@ -25,3 +25,9 @@ class LocalStorageBackend:
 
     def delete_key(self, key: str) -> None:
         logger.debug('Local storage skip delete_key: %s', key)
+
+    def ping(self) -> bool:
+        return True
+
+    def list_keys(self, prefix: str) -> list:
+        return []

@@ -30,7 +30,7 @@ def get_context_from_db_entry(db_entry):
     """Return the context for APPX/MSIX from DB."""
     logger.info('Analysis is already Done. Fetching data from the DB...')
     entry = db_entry[0]
-    return {
+    context = {
         'title': 'Static Analysis',
         'version': settings.MOBSF_VER,
         'file_name': entry.FILE_NAME,
@@ -69,6 +69,11 @@ def get_context_from_db_entry(db_entry):
         'binary_warnings': python_list(entry.BINARY_WARNINGS),
         'logs': get_scan_logs(entry.MD5),
     }
+    cache = get_scan_cache()
+    cache.ensure_scan_persisted(entry.MD5)
+    cache.ensure_report_persisted(
+        entry.MD5, context, platform='windows')
+    return context
 
 
 def get_context_from_analysis(analysis):
@@ -173,4 +178,6 @@ def save_or_update(analysis) -> None:
         msg = 'Updating RecentScansDB table failed'
         logger.exception(msg)
         append_scan_status(checksum, msg, repr(exp))
-    get_scan_cache().persist_scan_results(checksum)
+    cache = get_scan_cache()
+    cache.persist_scan_results(checksum)
+    cache.persist_report(checksum, context, platform='windows')

@@ -48,6 +48,16 @@ class S3StorageBackend:
                     'Unable to create or access S3 bucket: %s', self.bucket)
                 raise
 
+    def ping(self) -> bool:
+        try:
+            self.client.head_bucket(Bucket=self.bucket)
+            return True
+        except ClientError:
+            return False
+        except Exception:
+            logger.exception('S3 ping failed for bucket %s', self.bucket)
+            return False
+
     def put_file(self, key: str, local_path: Path) -> None:
         local_path = Path(local_path)
         logger.info('S3 put %s -> s3://%s/%s', local_path, self.bucket, key)
@@ -106,3 +116,11 @@ class S3StorageBackend:
         except ClientError:
             logger.exception('S3 delete failed for %s', key)
             raise
+
+    def list_keys(self, prefix: str) -> list:
+        keys = []
+        paginator = self.client.get_paginator('list_objects_v2')
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+            for obj in page.get('Contents', []):
+                keys.append(obj['Key'])
+        return keys

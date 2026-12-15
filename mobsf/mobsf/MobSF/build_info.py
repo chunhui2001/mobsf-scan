@@ -76,17 +76,25 @@ def _from_zip(archive: Path) -> dict:
     return {}
 
 
+def empty_build_info() -> dict:
+    """Stable empty shape so templates can safely read .commit / .author."""
+    return _sanitize({})
+
+
 def get_build_info(checksum: str) -> dict:
     """
     Return build_info for a MobSF upload hash.
 
-    Empty dict when the package was built without embedded build_info.json.
+    Always returns the sanitized key set (empty strings when missing) so
+    templates like ``{% if e.BUILD_INFO.commit %}`` do not raise
+    VariableDoesNotExist under DEBUG.
     """
+    empty = empty_build_info()
     if not checksum or not is_md5(checksum):
-        return {}
+        return empty
     app_dir = get_scan_cache().ensure_workspace(checksum)
     if not app_dir.is_dir() or not any(app_dir.iterdir()):
-        return {}
+        return empty
 
     for path in (
         app_dir / 'assets' / 'build_info.json',
@@ -103,4 +111,4 @@ def get_build_info(checksum: str) -> dict:
             info = _from_zip(archive)
             if info:
                 return info
-    return {}
+    return empty

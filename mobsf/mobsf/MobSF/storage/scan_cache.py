@@ -1,11 +1,14 @@
 """Scan package / workspace / artifact cache over a StorageBackend."""
+import json
 import logging
 import tarfile
 import tempfile
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 
 from mobsf.MobSF.security import is_path_traversal, is_safe_path
 from mobsf.MobSF.storage.factory import get_storage
@@ -28,6 +31,20 @@ def workspace_key(checksum):
 
 def artifact_key(checksum, filename):
     return f'artifacts/{checksum}/{filename}'
+
+
+def report_key(checksum):
+    return f'reports/{checksum}/report.json'
+
+
+def _json_default(obj):
+    if isinstance(obj, Path):
+        return obj.as_posix()
+    if isinstance(obj, set):
+        return list(obj)
+    if isinstance(obj, bytes):
+        return obj.decode('utf-8', errors='replace')
+    return str(obj)
 
 
 class ScanCache:
@@ -161,6 +178,74 @@ class ScanCache:
         self.persist_workspace(checksum)
         self.persist_artifacts(checksum)
 
+    def persist_report(self, checksum, context, platform=None):
+        """Backup scan report JSON to object storage (DB remains source of truth)."""
+        if self._is_local_only:
+            return
+        if not context:
+            return
+        self._check_md5(checksum)
+        payload = {
+            'md5': checksum,
+            'platform': platform or context.get('app_type') or '',
+            'backed_up_at': datetime.now(timezone.utc).isoformat(),
+            'version': context.get('version') or getattr(
+                settings, 'MOBSF_VER', ''),
+            'report': context,
+        }
+        key = report_key(checksum)
+        try:
+            with tempfile.NamedTemporaryFile(
+                    mode='w',
+                    encoding='utf-8',
+                    suffix='.json',
+                    delete=False) as tmp:
+                tmp_path = Path(tmp.name)
+                json.dump(
+                    payload,
+                    tmp,
+                    cls=DjangoJSONEncoder,
+                    default=_json_default,
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            try:
+                self.backend.put_file(key, tmp_path)
+            finally:
+                tmp_path.unlink(missing_ok=True)
+        except Exception as exc:
+            self._handle_remote_error('persist_report', checksum, exc)
+
+    def ensure_report_persisted(self, checksum, context, platform=None):
+        """Backfill report JSON when remote backup is missing."""
+        if self._is_local_only or not context:
+            return
+        self._check_md5(checksum)
+        try:
+            if self.backend.exists(report_key(checksum)):
+                return
+            self.persist_report(checksum, context, platform=platform)
+        except Exception as exc:
+            self._handle_remote_error(
+                'ensure_report_persisted', checksum, exc)
+
+    def ensure_scan_persisted(self, checksum):
+        """Backfill workspace/artifacts when serving a cached DB report.
+
+        Upload path only persists the original package. Full scan objects are
+        written after analysis save; DB cache hits skip that path, so ensure
+        remote copies exist when local files are still available.
+        """
+        if self._is_local_only:
+            return
+        self._check_md5(checksum)
+        try:
+            if self.backend.exists(workspace_key(checksum)):
+                return
+            self.persist_scan_results(checksum)
+        except Exception as exc:
+            self._handle_remote_error('ensure_scan_persisted', checksum, exc)
+
     def ensure_package(self, checksum, filename=None):
         """Ensure package exists locally; pull from object store if needed.
 
@@ -277,6 +362,7 @@ class ScanCache:
             self.backend.delete_prefix(f'packages/{checksum}/')
             self.backend.delete_key(workspace_key(checksum))
             self.backend.delete_prefix(f'artifacts/{checksum}/')
+            self.backend.delete_prefix(f'reports/{checksum}/')
         except Exception as exc:
             self._handle_remote_error('purge_scan', checksum, exc)
 

@@ -8,6 +8,8 @@ services:
     image: mobsf-scan/mobsf:local
     container_name: mobsf
     restart: unless-stopped
+    entrypoint:
+      - /home/mobsf/Mobile-Security-Framework-MobSF/scripts/entrypoint.sh
     ports:
       # 仅绑定本机，不要暴露到公网
       # - "127.0.0.1:${MOBSF_PORT:-8000}:8000"

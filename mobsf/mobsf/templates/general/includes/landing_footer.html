@@ -1,10 +1,19 @@
 <footer class="mastfoot">
-    <p class="home-links">
-        <a href="{% url 'donate' %}">Donate</a>
-        <span class="home-link-sep" aria-hidden="true">|</span>
-        <a href="{% url 'about' %}">About</a>
-        <span class="home-link-sep" aria-hidden="true">|</span>
-        <a href="https://opsecx.com/courses/automated-mobile-application-security-assessment-with-mobsf" target="_blank" rel="noopener noreferrer">Learn</a>
+    <p class="home-storage {% if object_storage.ok %}is-ok{% else %}is-down{% endif %}"
+       role="status"
+       aria-live="polite">
+        <span class="home-storage-dot" aria-hidden="true"></span>
+        <span class="home-storage-label">Object Storage</span>
+        <span class="home-storage-sep" aria-hidden="true">·</span>
+        {% if object_storage.mode == 'local' %}
+        <span class="home-storage-state">Local</span>
+        {% elif object_storage.ok %}
+        <span class="home-storage-state">Connected</span>
+        <span class="home-storage-backend">({{ object_storage.backend }})</span>
+        {% else %}
+        <span class="home-storage-state">Disconnected</span>
+        <span class="home-storage-backend">({{ object_storage.backend }})</span>
+        {% endif %}
     </p>
     <div class="home-split" aria-hidden="true">
         <span class="home-split-line"></span>

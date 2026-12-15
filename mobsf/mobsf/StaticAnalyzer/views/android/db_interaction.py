@@ -101,6 +101,10 @@ def get_context_from_db_entry(db_entry: QuerySet) -> dict:
             'sbom': python_dict(entry.SBOM),
             'js_analysis': js_analysis,
         }
+        cache = get_scan_cache()
+        cache.ensure_scan_persisted(entry.MD5)
+        cache.ensure_report_persisted(
+            entry.MD5, context, platform='android')
         return context
     except Exception:
         msg = 'Fetching data from the DB failed.'
@@ -298,8 +302,7 @@ def save_get_ctx(app, man, m_anal, code, cert, elf, apkid, trk, rscn):
     )
     if rscn:
         update_scan_timestamp(app['md5'])
-    get_scan_cache().persist_scan_results(app['md5'])
-    return get_context_from_analysis(
+    context = get_context_from_analysis(
         app,
         man,
         m_anal,
@@ -309,3 +312,7 @@ def save_get_ctx(app, man, m_anal, code, cert, elf, apkid, trk, rscn):
         apkid,
         trk,
     )
+    cache = get_scan_cache()
+    cache.persist_scan_results(app['md5'])
+    cache.persist_report(app['md5'], context, platform='android')
+    return context

@@ -86,6 +86,10 @@ def get_context_from_db_entry(db_entry):
             'js_analysis': js_analysis,
             'logs': get_scan_logs(entry.MD5),
         }
+        cache = get_scan_cache()
+        cache.ensure_scan_persisted(entry.MD5)
+        cache.ensure_report_persisted(
+            entry.MD5, context, platform='ios')
         return context
     except Exception:
         msg = 'Fetching data from the DB failed.'
@@ -258,8 +262,12 @@ def save_get_ctx(app_dict, code_dict, bin_dict, rescan):
         bin_dict)
     if rescan:
         update_scan_timestamp(app_dict['md5_hash'])
-    get_scan_cache().persist_scan_results(app_dict['md5_hash'])
-    return get_context_from_analysis(
+    context = get_context_from_analysis(
         app_dict,
         code_dict,
         bin_dict)
+    cache = get_scan_cache()
+    cache.persist_scan_results(app_dict['md5_hash'])
+    cache.persist_report(
+        app_dict['md5_hash'], context, platform='ios')
+    return context

@@ -11,6 +11,7 @@ from mobsf.MobSF.storage.scan_cache import (
     ScanCache,
     artifact_key,
     package_key,
+    report_key,
     reset_scan_cache,
     workspace_key,
 )
@@ -48,6 +49,12 @@ class FakeStorageBackend:
 
     def delete_key(self, key):
         self.objects.pop(key, None)
+
+    def ping(self):
+        return True
+
+    def list_keys(self, prefix):
+        return [key for key in self.objects if key.startswith(prefix)]
 
 
 class StorageFactoryTests(SimpleTestCase):
@@ -129,10 +136,30 @@ class ScanCacheTests(SimpleTestCase):
         self.assertIsNotNone(restored)
         self.assertEqual(restored.read_bytes(), b'webp')
 
+    def test_persist_and_ensure_report(self):
+        context = {
+            'md5': CHECKSUM,
+            'app_name': 'Demo',
+            'security_score': 80,
+            'code_analysis': {'findings': {}},
+        }
+        self.cache.persist_report(CHECKSUM, context, platform='android')
+        key = report_key(CHECKSUM)
+        self.assertIn(key, self.fake.objects)
+        payload = self.fake.objects[key].decode('utf-8')
+        self.assertIn('"platform": "android"', payload)
+        self.assertIn('"app_name": "Demo"', payload)
+
+        del self.fake.objects[key]
+        self.cache.ensure_report_persisted(
+            CHECKSUM, context, platform='android')
+        self.assertIn(key, self.fake.objects)
+
     def test_purge_scan(self):
         self.fake.objects[package_key(CHECKSUM, f'{CHECKSUM}.apk')] = b'x'
         self.fake.objects[workspace_key(CHECKSUM)] = b'y'
         self.fake.objects[artifact_key(CHECKSUM, f'{CHECKSUM}-icon.webp')] = b'z'
+        self.fake.objects[report_key(CHECKSUM)] = b'{}'
         self.cache.purge_scan(CHECKSUM)
         self.assertEqual(self.fake.objects, {})
 

@@ -51,3 +51,40 @@ def reset_storage():
     global _backend
     with _lock:
         _backend = None
+
+
+def configured_backend_name():
+    """Return the configured storage backend name."""
+    return getattr(
+        settings,
+        'STORAGE_BACKEND',
+        os.getenv('MOBSF_STORAGE_BACKEND', 'local'),
+    ).strip().lower() or 'local'
+
+
+def check_storage_status():
+    """Probe object storage connectivity for UI status.
+
+    Returns dict with ok, backend, mode ('local' or 'object').
+    """
+    name = configured_backend_name()
+    if name in ('', 'local', 'fs', 'filesystem'):
+        return {
+            'ok': True,
+            'backend': 'local',
+            'mode': 'local',
+        }
+    try:
+        backend = get_storage()
+        return {
+            'ok': bool(backend.ping()),
+            'backend': name,
+            'mode': 'object',
+        }
+    except Exception:
+        logger.exception('Object storage health check failed')
+        return {
+            'ok': False,
+            'backend': name,
+            'mode': 'object',
+        }

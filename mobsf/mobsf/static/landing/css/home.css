@@ -267,25 +267,47 @@ progress::-moz-progress-bar {
   font-size: 0.75rem;
 }
 
-.home-links {
-  display: flex;
+.home-storage {
+  display: inline-flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 0.55rem;
+  gap: 0.4rem;
   margin: 0;
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-.home-links a {
   color: rgba(255, 255, 255, 0.72);
 }
 
-.home-link-sep {
+.home-storage-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+}
+
+.home-storage.is-ok .home-storage-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
+}
+
+.home-storage.is-down {
+  color: rgba(255, 180, 180, 0.88);
+}
+
+.home-storage-sep {
   color: rgba(255, 255, 255, 0.35);
   letter-spacing: 0;
+}
+
+.home-storage-backend {
+  color: rgba(255, 255, 255, 0.45);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
 }
 
 .home-split {

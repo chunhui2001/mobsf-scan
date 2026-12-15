@@ -21,3 +21,9 @@ class StorageBackend(Protocol):
 
     def delete_key(self, key: str) -> None:
         """Delete a single object key if it exists."""
+
+    def ping(self) -> bool:
+        """Return True when the backend is reachable."""
+
+    def list_keys(self, prefix: str) -> list:
+        """Return object keys under prefix."""

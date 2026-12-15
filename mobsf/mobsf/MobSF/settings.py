@@ -236,6 +236,7 @@ _TEMPLATE_OPTIONS = {
         'django.contrib.auth.context_processors.auth',
         'django.contrib.messages.context_processors.messages',
         'mobsf.MobSF.context_processors.public_domain',
+        'mobsf.MobSF.context_processors.object_storage_status',
     ],
 }
 # Django wraps loaders in a cache that lives until process restart.

@@ -9,5 +9,10 @@ python3 manage.py createsuperuser --noinput --email ""
 set -e
 python3 manage.py create_roles
 
+# Rebuild scan rows from object-storage report backups when DB is empty.
+set +e
+python3 manage.py restore_from_storage --if-empty
+set -e
+
 exec gunicorn --config scripts/gunicorn_config.py -b 0.0.0.0:8000 "mobsf.MobSF.wsgi:application" --workers=1 --threads=10 --timeout=3600 \
     --worker-tmp-dir=/dev/shm --log-level=critical --log-file=- --access-logfile=- --error-logfile=- --capture-output
