@@ -428,6 +428,21 @@ PUBLIC_DOMAIN = (
 ).strip().rstrip('/')
 
 # ===========================
+# OBJECT STORAGE (S3 / MinIO / RustFS)
+# ===========================
+# local = filesystem only (default).
+# s3/minio/rustfs = S3-compatible API via boto3.
+STORAGE_BACKEND = os.getenv(
+    'MOBSF_STORAGE_BACKEND', 'local').strip().lower()
+STORAGE_STRICT = env_flag('MOBSF_STORAGE_STRICT', '0')
+S3_ENDPOINT = os.getenv('MOBSF_S3_ENDPOINT', '').strip()
+S3_BUCKET = os.getenv('MOBSF_S3_BUCKET', 'mobsf').strip() or 'mobsf'
+S3_ACCESS_KEY = os.getenv('MOBSF_S3_ACCESS_KEY', '').strip()
+S3_SECRET_KEY = os.getenv('MOBSF_S3_SECRET_KEY', '').strip()
+S3_REGION = os.getenv(
+    'MOBSF_S3_REGION', 'us-east-1').strip() or 'us-east-1'
+
+# ===========================
 # ENTERPRISE FEATURE REQUESTS
 # ===========================
 EFR_01 = env_flag('EFR_01', '0')

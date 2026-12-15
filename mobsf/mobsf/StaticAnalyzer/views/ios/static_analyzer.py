@@ -6,6 +6,7 @@ from pathlib import Path
 from django.conf import settings
 from django.template.defaulttags import register
 
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import (
     append_scan_status,
     is_md5,
@@ -73,7 +74,9 @@ def static_analyzer_ios(request, checksum, api=False):
         app_dict['directory'] = Path(settings.BASE_DIR)  # BASE DIR
         app_dict['file_name'] = filename  # APP ORIGINAL NAME
         app_dict['md5_hash'] = checksum  # MD5
-        app_dict['app_dirp'] = Path(settings.UPLD_DIR) / checksum
+        pkg_name = f'{checksum}.{file_type}'
+        app_dict['app_dirp'] = get_scan_cache().ensure_workspace(
+            checksum, package_filename=pkg_name)
         app_dict['app_dir'] = app_dict['app_dirp'].as_posix() + '/'
         tools_dir = app_dict[
             'directory'] / 'StaticAnalyzer' / 'tools' / 'ios'

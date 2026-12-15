@@ -7,8 +7,9 @@ import os
 from django.conf import settings
 from django.utils import timezone
 
-from mobsf.StaticAnalyzer.models import RecentScansDB
 from mobsf.MobSF.security import sanitize_filename
+from mobsf.MobSF.storage import get_scan_cache
+from mobsf.StaticAnalyzer.models import RecentScansDB
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,8 @@ def handle_uploaded_file(content, extension):
     anal_dir = os.path.join(settings.UPLD_DIR, md5sum + '/')
     if not os.path.exists(anal_dir):
         os.makedirs(anal_dir)
-    with open(f'{anal_dir}{md5sum}{extension}', 'wb+') as destination:
+    local_path = f'{anal_dir}{md5sum}{extension}'
+    with open(local_path, 'wb+') as destination:
         if bfr:
             content.seek(0, 0)
             while chunk := content.read(8192):
@@ -56,6 +58,7 @@ def handle_uploaded_file(content, extension):
         else:
             for chunk in content.chunks():
                 destination.write(chunk)
+    get_scan_cache().persist_package(md5sum, local_path)
     return md5sum
 
 

@@ -3,6 +3,7 @@ import logging
 
 from django.conf import settings
 
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import (
     append_scan_status,
     get_scan_logs,
@@ -257,6 +258,7 @@ def save_get_ctx(app_dict, code_dict, bin_dict, rescan):
         bin_dict)
     if rescan:
         update_scan_timestamp(app_dict['md5_hash'])
+    get_scan_cache().persist_scan_results(app_dict['md5_hash'])
     return get_context_from_analysis(
         app_dict,
         code_dict,

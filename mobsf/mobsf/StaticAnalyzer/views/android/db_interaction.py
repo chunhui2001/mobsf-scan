@@ -4,6 +4,7 @@ import logging
 from django.conf import settings
 from django.db.models import QuerySet
 
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import (
     append_scan_status,
     get_scan_logs,
@@ -297,6 +298,7 @@ def save_get_ctx(app, man, m_anal, code, cert, elf, apkid, trk, rscn):
     )
     if rscn:
         update_scan_timestamp(app['md5'])
+    get_scan_cache().persist_scan_results(app['md5'])
     return get_context_from_analysis(
         app,
         man,

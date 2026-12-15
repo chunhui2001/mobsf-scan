@@ -51,6 +51,7 @@ from mobsf.DynamicAnalyzer.tools.webproxy import (
     replay_flows,
 )
 from mobsf.MobSF.security import is_path_traversal
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import (
     clear_analysis_state,
     docker_translate_localhost,
@@ -614,7 +615,8 @@ def dynamic_analyzer(request, checksum, api=False, stream=False):
                     'Select Frida Gadget mode.',
                     api,
                 )
-        app_dir = Path(settings.UPLD_DIR) / checksum
+        app_dir = get_scan_cache().ensure_workspace(
+            checksum, package_filename=f'{checksum}.apk')
         analysis_state = True
         # A new analysis supersedes any previous one
         supersede_android_analyses()

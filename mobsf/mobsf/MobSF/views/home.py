@@ -49,6 +49,7 @@ from mobsf.MobSF.min_os import (
     ios_min_label,
 )
 from mobsf.MobSF.security import is_safe_path, sanitize_filename, sanitize_svg
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.views.helpers import FileType
 from mobsf.MobSF.views.scanning import Scanning
 from mobsf.StaticAnalyzer.models import (
@@ -573,7 +574,10 @@ def file_download(dwd_file, filename, content_type):
 
 
 def _resolve_binary_path(checksum):
-    """Locate uploaded binary for checksum. Returns (path, file_name, mime) or error HttpResponse."""
+    """Locate uploaded binary for checksum.
+
+    Returns (path, file_name, mime) or an error HttpResponse.
+    """
     allowed_exts = settings.ALLOWED_EXTENSIONS
     if not is_md5(checksum):
         return HttpResponse(
@@ -590,7 +594,11 @@ def _resolve_binary_path(checksum):
             'Invalid Scan Type',
             status=HTTP_STATUS_404)
     filename = f'{checksum}{file_ext}'
-    dwd_file = Path(settings.UPLD_DIR) / checksum / filename
+    cache_store = get_scan_cache()
+    cache_store.ensure_workspace(checksum, package_filename=filename)
+    dwd_file = cache_store.find_package_path(checksum)
+    if not dwd_file:
+        dwd_file = Path(settings.UPLD_DIR) / checksum / filename
     if not dwd_file.exists():
         return HttpResponse(
             'File not found',
@@ -608,6 +616,9 @@ def _icon_data_url(icon_path):
         return ''
     # basename only — ICON_PATH is stored as "<md5>-icon.webp"
     name = Path(str(icon_path)).name
+    checksum = name.split('-', 1)[0]
+    if is_md5(checksum):
+        get_scan_cache().ensure_artifact(checksum, name)
     icon_file = Path(settings.DWD_DIR) / name
     if not icon_file.is_file():
         return ''
@@ -766,6 +777,14 @@ def download(request):
         msg = 'Path Traversal Attack Detected'
         return print_n_send_error_response(request, msg)
 
+    # Hydrate from object storage when local cache misses
+    base = Path(filename).name
+    checksum = base.split('-', 1)[0]
+    if is_md5(checksum) and base.startswith(f'{checksum}-'):
+        hydrated = get_scan_cache().ensure_artifact(checksum, base)
+        if hydrated:
+            dwd_file = hydrated
+
     # File and Extension Check
     ext = dwd_file.suffix
     allowed_exts = settings.ALLOWED_EXTENSIONS
@@ -795,7 +814,7 @@ def generate_download(request):
             msg = 'Invalid download type or hash'
             logger.exception(msg)
             return print_n_send_error_response(request, msg)
-        app_dir = Path(settings.UPLD_DIR) / md5
+        app_dir = get_scan_cache().ensure_workspace(md5)
         dwd_dir = Path(settings.DWD_DIR)
         file_name = ''
         if file_type == 'java':
@@ -812,6 +831,8 @@ def generate_download(request):
             shutil.make_archive(
                 dwd_file.as_posix(), 'zip', directory.as_posix())
             file_name = f'{md5}-smali.zip'
+        get_scan_cache().persist_artifact_file(
+            md5, dwd_dir / file_name)
         return redirect(f'/download/{file_name}')
     except Exception:
         msg = 'Generating Downloads'
@@ -873,6 +894,7 @@ def delete_scan(request, api=False):
             # Delete related directories
             if is_dir_exists(item_path) and valid_item:
                 shutil.rmtree(item_path, ignore_errors=True)
+        get_scan_cache().purge_scan(md5_hash)
         return send_response({'deleted': 'yes'}, api)
     except Exception as exp:
         msg = str(exp)

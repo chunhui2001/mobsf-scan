@@ -7,6 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.template.defaulttags import register
 
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import (
     android_component,
     append_scan_status,
@@ -86,8 +87,10 @@ def static_analyzer(request, checksum, api=False):
         app_dic['md5'] = checksum  # MD5
         msg = f'Scan Hash: {checksum}'
         logger.info(msg)
-        # APP DIRECTORY
-        app_dic['app_dir'] = Path(settings.UPLD_DIR) / checksum
+        # APP DIRECTORY (hydrate from object storage if local cache miss)
+        pkg_name = f'{checksum}.{typ}'
+        app_dic['app_dir'] = get_scan_cache().ensure_workspace(
+            checksum, package_filename=pkg_name)
         app_dic['tools_dir'] = app_dic['dir'] / 'StaticAnalyzer' / 'tools'
         app_dic['tools_dir'] = app_dic['tools_dir'].as_posix()
         app_dic['icon_path'] = ''

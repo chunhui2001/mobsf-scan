@@ -3,6 +3,7 @@ import logging
 
 from django.conf import settings
 
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import (
     append_scan_status,
     get_scan_logs,
@@ -172,3 +173,4 @@ def save_or_update(analysis) -> None:
         msg = 'Updating RecentScansDB table failed'
         logger.exception(msg)
         append_scan_status(checksum, msg, repr(exp))
+    get_scan_cache().persist_scan_results(checksum)

@@ -5,8 +5,7 @@ import logging
 import zipfile
 from pathlib import Path
 
-from django.conf import settings
-
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import is_md5
 
 logger = logging.getLogger(__name__)
@@ -56,8 +55,8 @@ def get_expo_runtime_version(checksum: str) -> str:
     """
     if not checksum or not is_md5(checksum):
         return ''
-    app_dir = Path(settings.UPLD_DIR) / checksum
-    if not app_dir.is_dir():
+    app_dir = get_scan_cache().ensure_workspace(checksum)
+    if not app_dir.is_dir() or not any(app_dir.iterdir()):
         return ''
 
     extracted = app_dir / 'assets' / 'fingerprint'

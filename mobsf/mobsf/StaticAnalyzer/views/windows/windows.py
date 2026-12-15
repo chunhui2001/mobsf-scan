@@ -18,6 +18,7 @@ from mobsf.MobSF.security import (
     is_safe_path,
     sanitize_for_logging,
 )
+from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import (
     append_scan_status,
     file_size,
@@ -93,7 +94,8 @@ def staticanalyzer_windows(request, checksum, api=False):
         if typ not in settings.WINDOWS_EXTS:
             return print_n_send_error_response(
                 request, 'File type not supported', api)
-        app_dir = Path(settings.UPLD_DIR) / checksum
+        app_dir = get_scan_cache().ensure_workspace(
+            checksum, package_filename=f'{checksum}.{typ}')
         app_path = app_dir / f'{checksum}.{typ}'
         db_entry = StaticAnalyzerWindows.objects.filter(MD5=checksum)
         if db_entry.exists() and not rescan:
