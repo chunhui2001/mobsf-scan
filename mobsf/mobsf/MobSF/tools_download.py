@@ -138,8 +138,21 @@ def download_file(url, file_path):
 JADX_VERSION = '1.5.6'
 
 
+def deps_cache_dir():
+    """Writable download cache dir, or None when unavailable."""
+    cache = Path(os.getenv('MOBSF_DEPS_CACHE', '/var/cache/mobsf-deps'))
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+        if os.access(cache, os.W_OK):
+            return cache
+    except OSError:
+        pass
+    return None
+
+
 def install_jadx(mobsf_home, version=JADX_VERSION):
     """Install JADX dynamically."""
+    tmp_zip_path = None
     try:
         url = ('https://github.com/skylot/jadx/releases/download/'
                f'v{version}/jadx-{version}.zip')
@@ -150,32 +163,47 @@ def install_jadx(mobsf_home, version=JADX_VERSION):
             logger.info('JADX is already installed at %s', extract_dir)
             return
 
-        logger.info('Downloading JADX from %s', url)
         shutil.rmtree(jadx_dir, ignore_errors=True)
 
-        with tempfile.NamedTemporaryFile(
-                delete=False,
-                mode='wb',
-                suffix='.zip') as tmp_zip_file:
+        cache = deps_cache_dir()
+        zip_name = f'jadx-{version}.zip'
+        if cache is not None:
+            zip_path = cache / zip_name
+            if zip_path.is_file() and zip_path.stat().st_size > 0:
+                logger.info('Using cached JADX at %s', zip_path)
+            else:
+                logger.info('Downloading JADX from %s', url)
+                download_file(url, str(zip_path))
+                logger.info(
+                    'JADX download complete. File size: %d bytes',
+                    zip_path.stat().st_size)
+        else:
+            logger.info('Downloading JADX from %s', url)
+            with tempfile.NamedTemporaryFile(
+                    delete=False,
+                    mode='wb',
+                    suffix='.zip') as tmp_zip_file:
+                tmp_zip_path = tmp_zip_file.name
+            downloaded_size = download_file(url, tmp_zip_path)
+            logger.info(
+                'JADX download complete. File size: %d bytes', downloaded_size)
+            zip_path = Path(tmp_zip_path)
 
-            downloaded_size = download_file(url, tmp_zip_file.name)
-            logger.info('JADX download complete. File size: %d bytes', downloaded_size)
-
-            # Extract the zip file
-            logger.info('Extracting JADX to %s', extract_dir)
-            extract_dir.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(tmp_zip_file.name, 'r') as zip_ref:
-                abs_extract_dir = os.path.realpath(extract_dir)
-                for member in zip_ref.namelist():
-                    member_path = os.path.realpath(
-                        os.path.join(abs_extract_dir, member))
-                    common_path = os.path.commonpath((
-                        os.path.normcase(abs_extract_dir),
-                        os.path.normcase(member_path),
-                    ))
-                    if common_path != os.path.normcase(abs_extract_dir):
-                        raise PathTraversalError('Attempted Path Traversal in Zip File')
-                    zip_ref.extract(member, extract_dir)
+        # Extract the zip file
+        logger.info('Extracting JADX to %s', extract_dir)
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_path, 'r') as zip_ref:
+            abs_extract_dir = os.path.realpath(extract_dir)
+            for member in zip_ref.namelist():
+                member_path = os.path.realpath(
+                    os.path.join(abs_extract_dir, member))
+                common_path = os.path.commonpath((
+                    os.path.normcase(abs_extract_dir),
+                    os.path.normcase(member_path),
+                ))
+                if common_path != os.path.normcase(abs_extract_dir):
+                    raise PathTraversalError('Attempted Path Traversal in Zip File')
+                zip_ref.extract(member, extract_dir)
 
         # Set execute permission
         set_rwxr_xr_x_permission_recursively(extract_dir)
@@ -184,8 +212,8 @@ def install_jadx(mobsf_home, version=JADX_VERSION):
     except Exception:
         logger.exception('Error during JADX installation')
     finally:
-        if 'tmp_zip_file' in locals():
-            Path(tmp_zip_file.name).unlink()
+        if tmp_zip_path:
+            Path(tmp_zip_path).unlink(missing_ok=True)
 
 
 def set_rwxr_xr_x_permission_recursively(directory_path):

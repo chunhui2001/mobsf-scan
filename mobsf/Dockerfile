@@ -26,9 +26,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 ARG TARGETPLATFORM
 
-# Create mobsf user and install system/Python dependencies in a single layer
+# Create mobsf user and install system/Python dependencies in a single layer.
+# MOBSF_DEPS_CACHE + BuildKit cache mount keep JDK/JADX tarballs across rebuilds.
+ENV MOBSF_DEPS_CACHE=/var/cache/mobsf-deps
 COPY scripts/dependencies.sh mobsf/MobSF/tools_download.py pyproject.toml poetry.lock ./
-RUN groupadd --gid $USER_ID $MOBSF_USER && \
+RUN --mount=type=cache,id=mobsf-deps,target=/var/cache/mobsf-deps \
+    groupadd --gid $USER_ID $MOBSF_USER && \
     useradd $MOBSF_USER --uid $USER_ID --gid $MOBSF_USER --create-home --home-dir /home/mobsf --shell /bin/false && \
     apt-get update -y && \
     apt-get upgrade -y && \
