@@ -462,7 +462,8 @@ SP_ALLOW_PASSWORD = env_flag('MOBSF_SP_ALLOW_PASSWORD', '0')
 # ===================
 # USER CONFIGURATION
 # ===================
-if CONFIG_HOME:
+if CONFIG_HOME and os.environ.get('MOBSF_QUIET_INIT') not in (
+        '1', 'true', 'True', 'yes', 'YES'):
     logger.info('Loading User config from: %s', USER_CONFIG)
 else:
     """

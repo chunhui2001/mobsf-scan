@@ -41,6 +41,7 @@ from mobsf.MobSF.utils import (
     scan_state_dir,
 )
 from mobsf.MobSF.build_info import get_build_info
+from mobsf.MobSF.expo_env import get_expo_env
 from mobsf.MobSF.expo_runtime import get_expo_runtime_version
 from mobsf.MobSF.init import api_key
 from mobsf.MobSF.min_os import (
@@ -90,6 +91,7 @@ register.filter('is_http_url', is_http_url)
 register.filter('http_url', http_url)
 register.filter('replace', replace)
 register.filter('expo_runtime_version', get_expo_runtime_version)
+register.filter('expo_env', get_expo_env)
 register.filter('build_info', get_build_info)
 register.filter('android_min_label', android_min_label)
 register.filter('ios_min_label', ios_min_label)
@@ -430,6 +432,7 @@ def _recent_scans_context(page_size=10, page_number=1, *, title='Recent Scans',
         entry['SHA1'] = info.get('SHA1', '')
         entry['SHA256'] = info.get('SHA256', '')
         entry['RUNTIME_VERSION'] = get_expo_runtime_version(entry['MD5'])
+        entry['EXPO_ENV'] = get_expo_env(entry['MD5'])
         entry['BUILD_INFO'] = get_build_info(entry['MD5'])
 
         if entry['FILE_NAME'].endswith('.ipa'):
@@ -710,6 +713,7 @@ def _package_summary(checksum):
         'min_os_version': min_os_version,
         'min_os_requirement': min_os_requirement,
         'runtime_version': get_expo_runtime_version(checksum),
+        'expo_env': get_expo_env(checksum),
         'build_info': get_build_info(checksum),
         'timestamp': robj.TIMESTAMP,
         'public_domain': public_domain,

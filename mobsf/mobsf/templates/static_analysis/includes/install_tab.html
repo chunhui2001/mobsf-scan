@@ -26,6 +26,11 @@
               {% with rv=md5|expo_runtime_version %}
               {% if rv %}<br/>runtimeVersion <span class="mono">{{ rv }}</span>{% endif %}
               {% endwith %}
+              {% with ee=md5|expo_env %}
+              {% if ee.env_chain %}<br/>env <span class="mono">{{ ee.env_chain }}</span>{% endif %}
+              {% if ee.channel %}<br/>channel <span class="mono">{{ ee.channel }}</span>{% endif %}
+              {% if ee.updates_url %}<br/>updates <span class="mono">{{ ee.updates_url }}</span>{% endif %}
+              {% endwith %}
               {% with bi=md5|build_info %}
               {% if bi.commit %}<br/>commit <span class="mono">{{ bi.commit }}</span>{% if bi.dirty %} (dirty){% endif %}{% endif %}
               {% if bi.author %}<br/>committer {{ bi.author }}{% endif %}

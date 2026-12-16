@@ -11,12 +11,13 @@ from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 
 from mobsf.MobSF.security import is_path_traversal, is_safe_path
-from mobsf.MobSF.storage.factory import get_storage
+from mobsf.MobSF.storage.factory import configured_backend_name, get_storage
 from mobsf.MobSF.storage.local import LocalStorageBackend
 from mobsf.MobSF.utils import is_md5
 
 logger = logging.getLogger(__name__)
 
+_OBJECT_STORAGE_BACKENDS = frozenset({'s3', 'minio', 'rustfs'})
 _lock = threading.Lock()
 _cache = None
 
@@ -61,6 +62,16 @@ class ScanCache:
     def _is_local_only(self):
         return isinstance(self.backend, LocalStorageBackend)
 
+    @property
+    def _object_storage_enabled(self):
+        """True only when MOBSF_STORAGE_BACKEND is an object store."""
+        return configured_backend_name() in _OBJECT_STORAGE_BACKENDS
+
+    @property
+    def _should_sync_remote(self):
+        """Remote put/backfill only for configured object-storage backends."""
+        return self._object_storage_enabled and not self._is_local_only
+
     def _upld(self):
         return Path(settings.UPLD_DIR)
 
@@ -95,7 +106,7 @@ class ScanCache:
 
     def persist_package(self, checksum, local_path=None):
         """Upload original package to object storage."""
-        if self._is_local_only:
+        if not self._should_sync_remote:
             return
         self._check_md5(checksum)
         path = Path(local_path) if local_path else self.find_package_path(checksum)
@@ -111,7 +122,7 @@ class ScanCache:
 
     def persist_workspace(self, checksum):
         """Tar uploads/{md5}/ and upload as a single workspace object."""
-        if self._is_local_only:
+        if not self._should_sync_remote:
             return
         self._check_md5(checksum)
         app_dir = self._upld() / checksum
@@ -135,7 +146,7 @@ class ScanCache:
 
     def persist_artifacts(self, checksum):
         """Upload downloads files whose names start with {md5}-."""
-        if self._is_local_only:
+        if not self._should_sync_remote:
             return
         self._check_md5(checksum)
         dwd = self._dwd()
@@ -155,7 +166,7 @@ class ScanCache:
 
     def persist_artifact_file(self, checksum, local_path):
         """Upload a single downloads artifact."""
-        if self._is_local_only:
+        if not self._should_sync_remote:
             return
         self._check_md5(checksum)
         path = Path(local_path)
@@ -180,7 +191,7 @@ class ScanCache:
 
     def persist_report(self, checksum, context, platform=None):
         """Backup scan report JSON to object storage (DB remains source of truth)."""
-        if self._is_local_only:
+        if not self._should_sync_remote:
             return
         if not context:
             return
@@ -218,7 +229,7 @@ class ScanCache:
 
     def ensure_report_persisted(self, checksum, context, platform=None):
         """Backfill report JSON when remote backup is missing."""
-        if self._is_local_only or not context:
+        if not self._should_sync_remote or not context:
             return
         self._check_md5(checksum)
         try:
@@ -229,14 +240,36 @@ class ScanCache:
             self._handle_remote_error(
                 'ensure_report_persisted', checksum, exc)
 
+    def ensure_package_persisted(self, checksum):
+        """Backfill original package when remote copy is missing.
+
+        Only runs when MOBSF_STORAGE_BACKEND is s3/minio/rustfs. Called when
+        opening an existing report: uploads from local uploads/{md5}/ if
+        packages/{md5}/ is absent in object storage.
+        """
+        if not self._should_sync_remote:
+            return
+        self._check_md5(checksum)
+        path = self.find_package_path(checksum)
+        if not path:
+            return
+        key = package_key(checksum, path.name)
+        try:
+            if self.backend.exists(key):
+                return
+            self.persist_package(checksum, path)
+        except Exception as exc:
+            self._handle_remote_error(
+                'ensure_package_persisted', checksum, exc)
+
     def ensure_scan_persisted(self, checksum):
         """Backfill workspace/artifacts when serving a cached DB report.
 
-        Upload path only persists the original package. Full scan objects are
-        written after analysis save; DB cache hits skip that path, so ensure
-        remote copies exist when local files are still available.
+        Only runs when MOBSF_STORAGE_BACKEND is s3/minio/rustfs. Full scan
+        objects are written after analysis save; DB cache hits skip that path,
+        so ensure remote copies exist when local files remain.
         """
-        if self._is_local_only:
+        if not self._should_sync_remote:
             return
         self._check_md5(checksum)
         try:
@@ -355,7 +388,7 @@ class ScanCache:
 
     def purge_scan(self, checksum):
         """Remove remote objects for a scan hash."""
-        if self._is_local_only:
+        if not self._should_sync_remote:
             return
         self._check_md5(checksum)
         try:

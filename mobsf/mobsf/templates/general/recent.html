@@ -236,6 +236,11 @@ body.dark-mode .scan-type i {
                                     {% if e.RUNTIME_VERSION %}<br/>
                                     <span title="Expo Updates runtimeVersion">runtimeVersion <span class="mono">{{ e.RUNTIME_VERSION }}</span></span>
                                     {% endif %}
+                                    {% if e.EXPO_ENV.env_chain %}<br/>
+                                    <span title="Expo @expo/env load order (from expo-channel-name={{ e.EXPO_ENV.channel }})">env <span class="mono">{{ e.EXPO_ENV.env_chain }}</span></span>
+                                    {% elif e.EXPO_ENV.channel %}<br/>
+                                    <span title="Expo Updates channel">channel <span class="mono">{{ e.EXPO_ENV.channel }}</span></span>
+                                    {% endif %}
                                     {% if e.BUILD_INFO.commit %}<br/>
                                     <span title="{{ e.BUILD_INFO.commit }}">commit <span class="mono">{{ e.BUILD_INFO.commit_short }}</span>{% if e.BUILD_INFO.dirty %}*{% endif %}</span>
                                     {% endif %}

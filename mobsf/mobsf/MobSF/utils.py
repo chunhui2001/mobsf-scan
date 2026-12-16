@@ -145,17 +145,21 @@ def get_system_resources():
 
 def print_version():
     """Print MobSF Version."""
+    # Skip banner/env dump during container init (entrypoint runs many manage.py).
+    if os.environ.get('MOBSF_QUIET_INIT') in ('1', 'true', 'True', 'yes', 'YES'):
+        return
     logger.info(settings.BANNER)
     ver = settings.MOBSF_VER
     logger.info('Author: Ajin Abraham | opensecurity.in')
     if platform.system() == 'Windows':
         logger.info('Mobile Security Framework %s', ver)
-        print('Default Credentials: mobsf/mobsf')
+        logger.info('Default Credentials: mobsf/mobsf')
     else:
         logger.info(
             '%sMobile Security Framework %s%s', Color.GREY, ver, Color.END)
-        print(f'Default Credentials: {Color.BOLD}mobsf/mobsf{Color.END}')
-    os = platform.system()
+        logger.info(
+            'Default Credentials: %smobsf/mobsf%s', Color.BOLD, Color.END)
+    os_name = platform.system()
     pltfm = platform.platform()
     dist = ''
     if hasattr(platform, 'freedesktop_os_release'):
@@ -169,7 +173,7 @@ def print_version():
         except OSError:
             pass
     dst_str = f' ({dist}) ' if dist else ' '
-    env_str = f'OS Environment: {os}{dst_str}{pltfm}'
+    env_str = f'OS Environment: {os_name}{dst_str}{pltfm}'
     logger.info(env_str)
     python_version = sys.version.split(' ')[0]
     logger.info('Python Version: %s', python_version)

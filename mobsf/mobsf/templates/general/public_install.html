@@ -307,6 +307,15 @@
         {% if runtime_version %}
         <dt>runtimeVersion</dt><dd class="mono">{{ runtime_version }}</dd>
         {% endif %}
+        {% if expo_env.env_chain %}
+        <dt>env</dt><dd class="mono">{{ expo_env.env_chain }}</dd>
+        {% endif %}
+        {% if expo_env.channel %}
+        <dt>channel</dt><dd class="mono">{{ expo_env.channel }}</dd>
+        {% endif %}
+        {% if expo_env.updates_url %}
+        <dt>updates</dt><dd class="mono">{{ expo_env.updates_url }}</dd>
+        {% endif %}
         {% if build_info.commit %}
         <dt>commit</dt><dd class="mono">{{ build_info.commit }}{% if build_info.dirty %} (dirty){% endif %}</dd>
         {% endif %}

@@ -87,6 +87,7 @@ def get_context_from_db_entry(db_entry):
             'logs': get_scan_logs(entry.MD5),
         }
         cache = get_scan_cache()
+        cache.ensure_package_persisted(entry.MD5)
         cache.ensure_scan_persisted(entry.MD5)
         cache.ensure_report_persisted(
             entry.MD5, context, platform='ios')

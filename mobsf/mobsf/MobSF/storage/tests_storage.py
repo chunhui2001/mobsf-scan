@@ -84,6 +84,8 @@ class ScanCacheTests(SimpleTestCase):
             UPLD_DIR=str(self.upld) + '/',
             DWD_DIR=str(self.dwd) + '/',
             STORAGE_STRICT=False,
+            # Fake backend stands in for object storage; sync is gated on this.
+            STORAGE_BACKEND='rustfs',
         )
         self.settings_ctx.enable()
 
@@ -154,6 +156,31 @@ class ScanCacheTests(SimpleTestCase):
         self.cache.ensure_report_persisted(
             CHECKSUM, context, platform='android')
         self.assertIn(key, self.fake.objects)
+
+    def test_ensure_package_persisted_backfills_missing(self):
+        app_dir = self.upld / CHECKSUM
+        app_dir.mkdir()
+        pkg = app_dir / f'{CHECKSUM}.apk'
+        pkg.write_bytes(b'apk-bytes')
+        key = package_key(CHECKSUM, f'{CHECKSUM}.apk')
+
+        self.cache.ensure_package_persisted(CHECKSUM)
+        self.assertIn(key, self.fake.objects)
+        self.assertEqual(self.fake.objects[key], b'apk-bytes')
+
+        # Idempotent when remote already has the object.
+        self.fake.objects[key] = b'stale'
+        self.cache.ensure_package_persisted(CHECKSUM)
+        self.assertEqual(self.fake.objects[key], b'stale')
+
+    @override_settings(STORAGE_BACKEND='local')
+    def test_ensure_package_persisted_skips_when_backend_local(self):
+        app_dir = self.upld / CHECKSUM
+        app_dir.mkdir()
+        pkg = app_dir / f'{CHECKSUM}.apk'
+        pkg.write_bytes(b'apk-bytes')
+        self.cache.ensure_package_persisted(CHECKSUM)
+        self.assertEqual(self.fake.objects, {})
 
     def test_purge_scan(self):
         self.fake.objects[package_key(CHECKSUM, f'{CHECKSUM}.apk')] = b'x'
