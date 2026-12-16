@@ -39,8 +39,21 @@ a:hover {
 
 .home-logo {
   display: block;
-  height: auto;
   width: 8.75rem;
+  line-height: 0;
+  text-decoration: none;
+}
+
+.home-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.home-logo:hover,
+.home-logo:focus {
+  text-decoration: none;
+  opacity: 0.85;
 }
 
 .nav-side {

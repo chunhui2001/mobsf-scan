@@ -2,13 +2,14 @@
 <nav class="nav nav-masthead">
     <div class="nav-side nav-side-left">
         <a class="nav-link active" href="{% url 'recent' %}">Scans</a>
-        <a class="nav-link" href="{% url 'package_list' %}">Packages</a>
         <a class="nav-link" href="{% url 'dynamic' %}">Dynamic Analyzer</a>
     </div>
-    <img class="home-logo" src="{% static "img/mobsf_logo.png" %}" alt="MobSF" height="48" width="140" />
+    <a class="home-logo" href="{% url 'home' %}">
+        <img src="{% static "img/mobsf_logo.png" %}" alt="MobSF" height="48" width="140" />
+    </a>
     <div class="nav-side nav-side-right">
         <a class="nav-link" href="{% url 'api_docs' %}">REST API</a>
-        <a class="nav-link" target="_blank" rel="noopener noreferrer" href="https://mobsf.github.io/docs/#/">Documentation</a>
+        <a class="nav-link" href="{% url 'about' %}">About</a>
         {% if user.is_authenticated %}
         <div class="dropdown">
             <a id="dropdownSubMenu1" href="#" data-toggle="dropdown" data-display="static" aria-haspopup="true" aria-expanded="false" class="nav-link dropdown-toggle"><i class="fa fa-user-circle" aria-hidden="true"></i></a>

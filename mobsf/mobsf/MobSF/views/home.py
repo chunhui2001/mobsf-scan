@@ -52,6 +52,10 @@ from mobsf.MobSF.min_os import (
 from mobsf.MobSF.security import is_safe_path, sanitize_filename, sanitize_svg
 from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.views.helpers import FileType
+from mobsf.MobSF.views.scan_progress import (
+    annotate_scan_progress,
+    record_completed_scan,
+)
 from mobsf.MobSF.views.scanning import Scanning
 from mobsf.StaticAnalyzer.models import (
     EnqueuedTask,
@@ -373,10 +377,8 @@ def _appsec_summaries(entries):
     return summaries
 
 
-def _recent_scans_context(page_size=10, page_number=1, *, title='Recent Scans',
-                          heading=None, simple_actions=False,
-                          paginate_url='scans_paginated'):
-    """Shared context for Recent Scans and the simplified Scans list."""
+def _recent_scans_context(page_size=10, page_number=1):
+    """Context for the Recent Scans list."""
     entries = []
     paginator = Paginator(
         RecentScansDB.objects.all().order_by('-TIMESTAMP').values(), page_size)
@@ -443,16 +445,16 @@ def _recent_scans_context(page_size=10, page_number=1, *, title='Recent Scans',
             report_file = updir / entry['MD5'] / 'logcat.txt'
         entry['DYNAMIC_REPORT_EXISTS'] = report_file.exists()
         entries.append(entry)
+    annotate_scan_progress(entries)
     return {
-        'title': title,
-        'heading': heading or title,
+        'title': 'Recent Scans',
+        'heading': 'Recent Scans',
         'entries': entries,
         'version': settings.MOBSF_VER,
         'page_obj': page_obj,
         'async_scans': settings.ASYNC_ANALYSIS,
         'efr01': bool(settings.EFR_01),
-        'simple_actions': simple_actions,
-        'paginate_url': paginate_url,
+        'paginate_url': 'scans_paginated',
     }
 
 
@@ -463,23 +465,6 @@ def recent_scans(request, page_size=10, page_number=1):
         request,
         'general/recent.html',
         _recent_scans_context(page_size, page_number),
-    )
-
-
-@login_required
-def package_list(request, page_size=10, page_number=1):
-    """Simplified package list: APP / TYPE / SECURITY / SCANNED + Details only."""
-    return render(
-        request,
-        'general/recent.html',
-        _recent_scans_context(
-            page_size,
-            page_number,
-            title='Packages',
-            heading='Packages',
-            simple_actions=True,
-            paginate_url='package_list_paginated',
-        ),
     )
 
 
@@ -929,6 +914,10 @@ class RecentScans(object):
 
 
 def update_scan_timestamp(scan_hash):
-    # Update the last scan time.
-    tms = timezone.now()
-    RecentScansDB.objects.filter(MD5=scan_hash).update(TIMESTAMP=tms)
+    """Stamp scan completion and keep the duration for later estimates."""
+    finished = timezone.now()
+    started = RecentScansDB.objects.filter(
+        MD5=scan_hash).values_list('TIMESTAMP', flat=True).first()
+    RecentScansDB.objects.filter(MD5=scan_hash).update(TIMESTAMP=finished)
+    if started:
+        record_completed_scan(scan_hash, started, finished)

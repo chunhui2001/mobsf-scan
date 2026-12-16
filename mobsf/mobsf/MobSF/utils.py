@@ -208,11 +208,10 @@ def check_update():
                                'Please update to %s from master branch.',
                                remote_version)
             else:
-                logger.info('No updates available.')
-    except requests.exceptions.HTTPError:
-        logger.warning('\nCannot check for updates..'
-                       ' No Internet Connection Found.')
-        return
+                logger.info('No updates available from %s.', github_url)
+    except requests.exceptions.RequestException as exc:
+        logger.warning(
+            'Cannot check for updates from %s: %s', github_url, exc)
     except Exception:
         logger.exception('Cannot Check for updates.')
 

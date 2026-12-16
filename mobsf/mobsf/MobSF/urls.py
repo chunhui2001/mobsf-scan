@@ -31,6 +31,7 @@ from mobsf.MobSF.views import (
     authorization,
     home,
     saml2,
+    scan_progress,
 )
 from mobsf.MobSF.views.api import api_static_analysis as api_sz
 from mobsf.MobSF.views.api import api_android_dynamic_analysis as api_dz
@@ -236,13 +237,12 @@ if not settings.API_ONLY:
         re_path(fr'^recent_scans/{paginate}/$',
                 home.recent_scans,
                 name='scans_paginated'),
-        re_path(r'^packages/$', home.package_list, name='package_list'),
-        re_path(fr'^packages/{paginate}/$',
-                home.package_list,
-                name='package_list_paginated'),
         re_path(r'^delete_scan/$', home.delete_scan, name='delete_scan'),
         re_path(r'^search$', home.search),
         re_path(r'^status/$', home.scan_status, name='status'),
+        re_path(r'^scan_progress/$',
+                scan_progress.scan_progress,
+                name='scan_progress'),
         re_path(r'^error/$', home.error, name='error'),
         re_path(r'^zip_format/$', home.zip_format),
         re_path(r'^robots.txt$', home.robots_txt),

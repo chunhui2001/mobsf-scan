@@ -11,12 +11,10 @@
     <div class="collapse navbar-collapse" id="navLinksCollapse">
     <!-- Right navbar links -->
     <ul class="navbar-nav ml-auto">
-        <li class="nav-item"><a href="{% url 'package_list' %}" class="nav-link">Packages</a></li>
+        <li class="nav-item"><a href="{% url 'home' %}" class="nav-link">Home</a></li>
         <li class="nav-item"><a href="{% url 'recent' %}" class="nav-link">RECENT SCANS</a></li>
         <li class="nav-item"><a href="{% url 'home' %}" class="nav-link">STATIC ANALYZER</a></li>
         <li class="nav-item"><a href="{% url 'dynamic' %}" class="nav-link">DYNAMIC ANALYZER</a></li>
-        <li class="nav-item"><a href="{% url 'api_docs' %}" class="nav-link">API</a></li>
-        <li class="nav-item"><a href="{% url 'about' %}" class="nav-link">ABOUT</a></li>
         {% include "base/theme_toggle_button.html" %}
 
         {% if user.is_authenticated %}
