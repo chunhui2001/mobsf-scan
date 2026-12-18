@@ -35,45 +35,100 @@ DANGEROUS_BOOL_ENTITLEMENTS = (
 )
 
 
+def _leaf_certificate(signed_data):
+    """Return the leaf signing certificate from CMS SignedData."""
+    certs = [c.chosen for c in signed_data['certificates']]
+    for signer_info in signed_data['signer_infos']:
+        sid = signer_info['sid']
+        if sid.name == 'issuer_and_serial_number':
+            ias = sid.chosen
+            for cert in certs:
+                if (cert.issuer == ias['issuer']
+                        and cert.serial_number == ias['serial_number'].native):
+                    return cert
+        elif sid.name == 'subject_key_identifier':
+            ski = sid.chosen.native
+            for cert in certs:
+                if cert.key_identifier == ski:
+                    return cert
+    for cert in reversed(certs):
+        subject = cert.subject.human_friendly
+        if ('Apple Root CA' not in subject
+                and 'Certification Authority' not in subject):
+            return cert
+    return None
+
+
+def _cms_signing_time(signed_data):
+    """Return CMS signingTime, if the signer included it."""
+    for signer_info in signed_data['signer_infos']:
+        attrs = signer_info['signed_attrs']
+        if not attrs:
+            continue
+        for attr in attrs:
+            if attr['type'].native != 'signing_time':
+                continue
+            values = attr['values']
+            if values:
+                return values[0].native
+    return None
+
+
 def _extract_cms_signer(cms_bytes):
     """Extract the leaf signer human-friendly subject from CMS SignedData."""
+    details = _extract_cms_details(cms_bytes)
+    return details.get('signer') or ''
+
+
+def _extract_cms_details(cms_bytes):
+    """Extract leaf certificate fields and signing time from CMS SignedData."""
+    details = {
+        'signer': '',
+        'signed_time': None,
+        'certificate': {},
+    }
     try:
         info = cms.ContentInfo.load(cms_bytes)
         signed_data = info['content']
-        certs = [c.chosen for c in signed_data['certificates']]
-        for signer_info in signed_data['signer_infos']:
-            sid = signer_info['sid']
-            if sid.name == 'issuer_and_serial_number':
-                ias = sid.chosen
-                for cert in certs:
-                    if (cert.issuer == ias['issuer']
-                            and cert.serial_number == ias['serial_number'].native):
-                        return cert.subject.human_friendly
-            elif sid.name == 'subject_key_identifier':
-                ski = sid.chosen.native
-                for cert in certs:
-                    if cert.key_identifier == ski:
-                        return cert.subject.human_friendly
-        for cert in reversed(certs):
-            subject = cert.subject.human_friendly
-            if ('Apple Root CA' not in subject
-                    and 'Certification Authority' not in subject):
-                return subject
+        details['signed_time'] = _cms_signing_time(signed_data)
+        cert = _leaf_certificate(signed_data)
+        if cert is None:
+            return details
+        details['signer'] = cert.subject.human_friendly
+        validity = cert['tbs_certificate']['validity']
+        details['certificate'] = {
+            'subject': cert.subject.human_friendly,
+            'issuer': cert.issuer.human_friendly,
+            'serial': hex(cert.serial_number),
+            'not_before': validity['not_before'].native,
+            'not_after': validity['not_after'].native,
+            'sha256': cert.sha256.hex(),
+        }
     except Exception:
         pass
-    return ''
+    return details
 
 
 def _parse_cs_superblob(raw):
     """Parse Mach-O LC_CODE_SIGNATURE SuperBlob for entitlements and signer."""
-    entitlements = {}
-    signer = ''
+    details = _parse_cs_superblob_details(raw)
+    return details['entitlements'], details['signer']
+
+
+def _parse_cs_superblob_details(raw):
+    """Parse entitlements, signer, signing time, and leaf certificate."""
+    details = {
+        'entitlements': {},
+        'signer': '',
+        'signed_time': None,
+        'certificate': {},
+    }
     seen_blobs = set()
     if len(raw) < 12:
-        return entitlements, signer
+        return details
     magic, _, count = struct.unpack('>III', raw[:12])
     if magic != CSMAGIC_EMBEDDED_SIGNATURE:
-        return entitlements, signer
+        return details
     max_slots = min(count, (len(raw) - 12) // 8)
     for idx in range(max_slots):
         _, offset = struct.unpack('>II', raw[12 + idx * 8:20 + idx * 8])
@@ -92,32 +147,76 @@ def _parse_cs_superblob(raw):
             try:
                 loaded = plistlib.loads(payload)
                 if isinstance(loaded, dict):
-                    entitlements = loaded
+                    details['entitlements'] = loaded
             except Exception:
                 pass
         elif blob_magic == CSMAGIC_BLOBWRAPPER:
-            signer = _extract_cms_signer(payload)
-    return entitlements, signer
+            cms_details = _extract_cms_details(payload)
+            details['signer'] = cms_details.get('signer') or ''
+            details['signed_time'] = cms_details.get('signed_time')
+            details['certificate'] = cms_details.get('certificate') or {}
+    return details
 
 
 def extract_macho_entitlements(bin_path):
     """Extract embedded entitlements and signer from a Mach-O binary."""
+    details = extract_macho_signature_details(bin_path)
+    return details.get('entitlements') or {}, details.get('signer') or ''
+
+
+def extract_macho_signature_details(bin_path):
+    """Extract code-signature entitlements, signer, time, and certificate."""
+    empty = {
+        'signed': False,
+        'entitlements': {},
+        'signer': '',
+        'signed_time': None,
+        'certificate': {},
+        'format': '',
+    }
     if not bin_path:
-        return {}, ''
+        return empty
     try:
         fat = lief.MachO.parse(Path(bin_path).as_posix())
         if not fat:
-            return {}, ''
-        for binary in fat:
+            return empty
+        slices = list(fat)
+        for binary in slices:
+            details = dict(empty)
+            details['format'] = _macho_format(binary, len(slices))
             if not binary.has_code_signature:
                 continue
             raw = bytes(binary.code_signature.content)
-            entitlements, signer = _parse_cs_superblob(raw)
-            if entitlements or signer:
-                return entitlements, signer
+            parsed = _parse_cs_superblob_details(raw)
+            details.update(parsed)
+            details['signed'] = True
+            return details
+        if slices:
+            empty['format'] = _macho_format(slices[0], len(slices))
     except Exception:
         logger.warning('Failed to parse Mach-O code signature entitlements')
-    return {}, ''
+    return empty
+
+
+def _macho_format(binary, slice_count):
+    """Return a short Mach-O format label similar to codesign Format."""
+    try:
+        bits = '64-bit' if int(binary.header.magic) in (
+            int(lief.MachO.MACHO_TYPES.MAGIC_64),
+            int(lief.MachO.MACHO_TYPES.CIGAM_64),
+        ) else '32-bit'
+    except Exception:
+        bits = ''
+    try:
+        arch = str(binary.header.cpu_type).split('.')[-1].lower()
+    except Exception:
+        arch = ''
+    kind = 'fat' if slice_count > 1 else 'thin'
+    parts = ['app bundle with Mach-O', kind]
+    extra = ' '.join(part for part in (bits, arch) if part)
+    if extra:
+        return f'{parts[0]} {parts[1]} ({extra})'
+    return f'{parts[0]} {parts[1]}'
 
 
 def _parse_mobileprovision_bytes(raw):

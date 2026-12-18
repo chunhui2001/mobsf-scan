@@ -1,0 +1,61 @@
+{# 签名信息。Expects: platform = "android" | "ios" #}
+{% package_signing platform as signing %}
+<div class="signing-tab-root">
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-lg-12">
+        <div class="card signing-card">
+          <div class="card-body">
+            <h4 class="mb-3"><i class="fas fa-certificate"></i> 签名信息</h4>
+            {% if not signing.signed %}
+              <div class="alert alert-secondary mb-0" role="status">未签名</div>
+            {% else %}
+              <div class="table-responsive mb-3">
+                <table class="table table-sm table-bordered signing-table mb-0">
+                  <tbody>
+                    {% for row in signing.rows %}
+                    <tr>
+                      <th>{{ row.label }}</th>
+                      <td class="mono">{{ row.value }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% if signing.certificate_rows %}
+              <h5>证书</h5>
+              <div class="table-responsive mb-3">
+                <table class="table table-sm table-bordered signing-table mb-0">
+                  <tbody>
+                    {% for row in signing.certificate_rows %}
+                    <tr>
+                      <th>{{ row.label }}</th>
+                      <td class="mono">{{ row.value }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
+              {% if signing.entitlements %}
+              <h5>Entitlements</h5>
+              <div class="table-responsive mb-0">
+                <table class="table table-sm table-bordered signing-table mb-0">
+                  <tbody>
+                    {% for row in signing.entitlements %}
+                    <tr>
+                      <th>{{ row.label }}</th>
+                      <td class="mono">{{ row.value }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

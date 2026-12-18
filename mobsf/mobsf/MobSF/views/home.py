@@ -41,6 +41,7 @@ from mobsf.MobSF.utils import (
     scan_state_dir,
 )
 from mobsf.MobSF.build_info import get_build_info
+from mobsf.MobSF.signing_info import build_package_signing
 from mobsf.MobSF.expo_env import get_expo_env
 from mobsf.MobSF.expo_runtime import get_expo_runtime_version
 from mobsf.MobSF.init import api_key
@@ -105,6 +106,20 @@ register.filter('ios_min_label', ios_min_label)
 def technologies(context, os_name):
     """Technology fingerprints for the report header."""
     return detect_technologies(context, os_name)
+
+
+@register.simple_tag(takes_context=True)
+def package_signing(context, platform):
+    """Signing summary for the static report Signing tab."""
+    return build_package_signing(
+        platform,
+        md5=context.get('md5') or '',
+        binary_info=context.get('binary_info'),
+        certificate_analysis=context.get('certificate_analysis'),
+        bundle_id=context.get('bundle_id') or '',
+        package_name=context.get('package_name') or '',
+        app_type=context.get('app_type') or '',
+    )
 
 
 @login_required

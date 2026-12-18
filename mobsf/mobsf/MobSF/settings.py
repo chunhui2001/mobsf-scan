@@ -353,6 +353,12 @@ LOGGING = {
             'level': 'INFO',
             'propagate': False,   # Don't propagate to other handlers
         },
+        'django.template': {
+            'handlers': ['console', 'logfile'],
+            # Missing template variables dump the whole context at DEBUG.
+            'level': 'INFO',
+            'propagate': False,
+        },
         'mobsf.MobSF': {
             'handlers': ['console', 'logfile'],
             'level': 'DEBUG',

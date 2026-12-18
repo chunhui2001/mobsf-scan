@@ -1,23 +1,27 @@
 <script>
 (function () {
-  function showPane(name) {
-    var scores = document.getElementById('scores-pane');
-    var install = document.getElementById('install-pane');
-    var scoresTab = document.getElementById('scores-tab');
-    var installTab = document.getElementById('install-tab');
-    if (!scores || !install || !scoresTab || !installTab) return;
+  var panes = {
+    scores: { pane: 'scores-pane', tab: 'scores-tab', hash: '' },
+    install: { pane: 'install-pane', tab: 'install-tab', hash: '#install' },
+    signing: { pane: 'signing-pane', tab: 'signing-tab', hash: '#signing' }
+  };
 
-    var toInstall = name === 'install';
-    scores.classList.toggle('d-none', toInstall);
-    install.classList.toggle('d-none', !toInstall);
-    scoresTab.classList.toggle('active', !toInstall);
-    installTab.classList.toggle('active', toInstall);
-    scoresTab.setAttribute('aria-selected', toInstall ? 'false' : 'true');
-    installTab.setAttribute('aria-selected', toInstall ? 'true' : 'false');
+  function showPane(name) {
+    if (!panes[name]) name = 'scores';
+    Object.keys(panes).forEach(function (key) {
+      var conf = panes[key];
+      var pane = document.getElementById(conf.pane);
+      var tab = document.getElementById(conf.tab);
+      if (!pane || !tab) return;
+      var active = key === name;
+      pane.classList.toggle('d-none', !active);
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
 
     if (history.replaceState) {
       var base = location.pathname + location.search;
-      history.replaceState(null, '', toInstall ? (base + '#install') : base);
+      history.replaceState(null, '', base + (panes[name].hash || ''));
     }
   }
 
@@ -29,6 +33,10 @@
     e.preventDefault();
     showPane('install');
   });
+  $('#signing-tab').on('click', function (e) {
+    e.preventDefault();
+    showPane('signing');
+  });
 
   // Sidebar anchors belong to Scores
   $('.sidebar a.nav-link[href^="#"]').on('click', function () {
@@ -37,6 +45,8 @@
 
   if (location.hash === '#install') {
     showPane('install');
+  } else if (location.hash === '#signing') {
+    showPane('signing');
   }
 })();
 </script>

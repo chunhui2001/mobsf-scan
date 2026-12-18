@@ -54,7 +54,9 @@
   window.mobsfRowCount = rowCount;
 
   function isReportTable(table) {
-    return !table.parentElement.closest('table') && !table.closest('.modal');
+    return !table.classList.contains('signing-table')
+      && !table.parentElement.closest('table')
+      && !table.closest('.modal');
   }
 
   // Collapsed lists ship their rows inside <template> so they are not

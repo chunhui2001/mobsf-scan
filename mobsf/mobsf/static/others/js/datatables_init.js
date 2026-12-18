@@ -43,11 +43,12 @@
   });
 
   // Initialize each table when it first becomes visible. Small tables
-  // skip paging, search and the entry count.
+  // skip paging, search and the entry count. Signing tables are
+  // two-column key/value lists (no thead) and must stay plain HTML.
   var SMALL_TABLE = 10;
   $(function () {
     $('table').each(function () {
-      if (this.dataset.empty) {
+      if (this.dataset.empty || this.classList.contains('signing-table')) {
         return;
       }
       mobsfWhenVisible(this, function (table) {
