@@ -22,6 +22,21 @@
                   </tbody>
                 </table>
               </div>
+              {% if signing.signing_block_rows %}
+              <h5>APK Signing Block</h5>
+              <div class="table-responsive mb-3">
+                <table class="table table-sm table-bordered signing-table mb-0">
+                  <tbody>
+                    {% for row in signing.signing_block_rows %}
+                    <tr>
+                      <th>{{ row.label }}</th>
+                      <td class="mono">{{ row.value }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% endif %}
               {% if signing.certificate_rows %}
               <h5>证书</h5>
               <div class="table-responsive mb-3">

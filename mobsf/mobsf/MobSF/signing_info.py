@@ -4,11 +4,13 @@ from __future__ import annotations
 import logging
 import plistlib
 import re
+import struct
+import zipfile
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from mobsf.MobSF.security import is_pipe_or_link, is_safe_path
+from mobsf.MobSF.security import is_path_traversal, is_pipe_or_link, is_safe_path
 from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import is_md5
 
@@ -23,6 +25,13 @@ _DN_LABELS = {
     'X.509 Subject',
     'X.509 Issuer',
 }
+_SIG_SUFFIXES = ('.rsa', '.dsa', '.ec')
+_APK_BLOCK_SCHEMES = ('v2', 'v3', 'v3.1', 'v3.2', 'v4')
+_APK_SIG_MAGIC = b'APK Sig Block 42'
+_EOCD_SIG = b'PK\x05\x06'
+_ZIP64_EOCD_SIG = b'PK\x06\x06'
+_ZIP64_LOCATOR_SIG = b'PK\x06\x07'
+_MAX_ZIP_COMMENT = 65535
 
 
 def empty_signing_info(platform=''):
@@ -34,6 +43,7 @@ def empty_signing_info(platform=''):
         'rows': [],
         'entitlements': [],
         'certificate_rows': [],
+        'signing_block_rows': [],
     }
 
 
@@ -152,6 +162,193 @@ def _safe_file(root, path, raw_name):
     )
 
 
+def _workspace_dir(checksum):
+    """Return the extracted scan directory for a report hash."""
+    if not checksum or not is_md5(checksum):
+        return None
+    try:
+        app_dir = get_scan_cache().ensure_workspace(checksum)
+    except Exception:
+        logger.debug(
+            'Signing workspace unavailable for %s', checksum, exc_info=True)
+        return None
+    if app_dir and app_dir.is_dir():
+        return app_dir
+    return None
+
+
+def _relative_file(root, path, raw_name):
+    """Return a workspace-relative path when the file is safe to read."""
+    if _safe_file(root, path, raw_name):
+        return raw_name.replace('\\', '/')
+    return ''
+
+
+def _extracted_signature_files(root):
+    """Return extracted META-INF JAR signature files, relative to root."""
+    meta = root / 'META-INF'
+    if not meta.is_dir() or is_pipe_or_link(meta):
+        return []
+    if not is_safe_path(root, meta, 'META-INF'):
+        return []
+    found = []
+    try:
+        children = sorted(meta.iterdir())
+    except OSError:
+        return []
+    for child in children:
+        if child.suffix.lower() not in _SIG_SUFFIXES:
+            continue
+        relative = _relative_file(root, child, f'META-INF/{child.name}')
+        if relative:
+            found.append(relative)
+    return found
+
+
+def _aab_signature_members(aab_path):
+    """Return META-INF signature member names stored inside an AAB."""
+    members = []
+    try:
+        with zipfile.ZipFile(aab_path) as archive:
+            for name in archive.namelist():
+                normalized = name.replace('\\', '/')
+                if is_path_traversal(normalized):
+                    continue
+                parts = normalized.split('/')
+                if len(parts) != 2 or parts[0].upper() != 'META-INF':
+                    continue
+                if parts[1].lower().endswith(_SIG_SUFFIXES):
+                    members.append(normalized)
+    except Exception:
+        logger.debug('Failed listing AAB signature members', exc_info=True)
+    return sorted(set(members))
+
+
+def _find_eocd(handle, file_size):
+    """Return the End of Central Directory offset, or None."""
+    if file_size < 22:
+        return None
+    read_size = min(file_size, 22 + _MAX_ZIP_COMMENT)
+    handle.seek(file_size - read_size)
+    tail = handle.read(read_size)
+    index = tail.rfind(_EOCD_SIG)
+    while index != -1:
+        if index + 22 <= len(tail):
+            comment_len = struct.unpack_from('<H', tail, index + 20)[0]
+            if index + 22 + comment_len == len(tail):
+                return file_size - read_size + index
+        index = tail.rfind(_EOCD_SIG, 0, index)
+    return None
+
+
+def _central_directory_offset(handle, eocd_offset):
+    """Return the ZIP central directory offset, including ZIP64 archives."""
+    handle.seek(eocd_offset + 16)
+    offset = struct.unpack('<I', handle.read(4))[0]
+    if offset != 0xFFFFFFFF:
+        return offset
+    locator = eocd_offset - 20
+    if locator < 0:
+        return None
+    handle.seek(locator)
+    record = handle.read(20)
+    if len(record) != 20 or record[:4] != _ZIP64_LOCATOR_SIG:
+        return None
+    zip64_offset = struct.unpack_from('<Q', record, 8)[0]
+    handle.seek(zip64_offset)
+    header = handle.read(56)
+    if len(header) != 56 or header[:4] != _ZIP64_EOCD_SIG:
+        return None
+    return struct.unpack_from('<Q', header, 48)[0]
+
+
+def apk_signing_block_info(apk_path):
+    """Return APK Signing Block offsets for a v2/v3 signed APK."""
+    path = Path(apk_path)
+    try:
+        file_size = path.stat().st_size
+        with path.open('rb') as handle:
+            eocd_offset = _find_eocd(handle, file_size)
+            if eocd_offset is None:
+                return None
+            cd_offset = _central_directory_offset(handle, eocd_offset)
+            if cd_offset is None or cd_offset < 24 or cd_offset > file_size:
+                return None
+            handle.seek(cd_offset - 24)
+            tail = handle.read(24)
+            if len(tail) != 24 or tail[8:] != _APK_SIG_MAGIC:
+                return None
+            block_size = struct.unpack_from('<Q', tail, 0)[0]
+            block_start = cd_offset - 8 - block_size
+            if block_size < 24 or block_start < 0:
+                return None
+            handle.seek(block_start)
+            leading = handle.read(8)
+            if len(leading) != 8:
+                return None
+            if struct.unpack('<Q', leading)[0] != block_size:
+                return None
+    except OSError:
+        logger.debug('Failed reading APK Signing Block', exc_info=True)
+        return None
+    return {
+        'file_size': file_size,
+        'block_start': block_start,
+        'block_size': block_size,
+        'magic': _APK_SIG_MAGIC.decode('ascii'),
+        'cd_offset': cd_offset,
+    }
+
+
+def _signing_block_rows(checksum):
+    """Signing Block rows for the stored APK, relative to this scan."""
+    root = _workspace_dir(checksum)
+    if root is None:
+        return []
+    aab_name = f'{checksum}.aab'
+    if _safe_file(root, root / aab_name, aab_name):
+        return []
+    apk_name = f'{checksum}.apk'
+    apk_path = root / apk_name
+    if not _safe_file(root, apk_path, apk_name):
+        return []
+    info = apk_signing_block_info(apk_path)
+    if not info:
+        return []
+    rows = []
+    _add_row(rows, '文件大小', f"{info['file_size']} 字节")
+    _add_row(rows, 'Signing Block 起点', f"第 {info['block_start']} 字节")
+    _add_row(rows, 'Signing Block 大小', f"{info['block_size']} 字节")
+    _add_row(rows, '块尾标记', info['magic'])
+    _add_row(rows, '中央目录起点', f"第 {info['cd_offset']} 字节")
+    return rows
+
+
+def _android_source_paths(checksum, schemes):
+    """Signing source paths relative to the extracted scan directory."""
+    root = _workspace_dir(checksum)
+    if root is None:
+        return []
+    enabled = {name for name, on in schemes if on}
+    aab_name = f'{checksum}.aab'
+    aab_path = root / aab_name
+    if _safe_file(root, aab_path, aab_name):
+        members = _aab_signature_members(aab_path)
+        if members:
+            return [f'{aab_name}!/{member}' for member in members]
+        return [aab_name]
+
+    paths = []
+    if 'v1' in enabled:
+        paths.extend(_extracted_signature_files(root))
+    needs_apk = bool(enabled.intersection(_APK_BLOCK_SCHEMES)) or not paths
+    apk_name = f'{checksum}.apk'
+    apk_relative = _relative_file(root, root / apk_name, apk_name)
+    if needs_apk and apk_relative:
+        paths.append(apk_relative)
+    return paths
+
+
 def _ios_workspace_details(checksum):
     if not checksum or not is_md5(checksum):
         return {}
@@ -179,12 +376,15 @@ def _ios_workspace_details(checksum):
                 bundle_id = _text(loaded.get('CFBundleIdentifier'))
         except Exception:
             logger.debug('Failed reading Info.plist for signing tab', exc_info=True)
+    app_relative = f'Payload/{dot_app.name}'
     details = {
         'bundle_id': bundle_id,
         'provision_present': (dot_app / 'embedded.mobileprovision').is_file(),
+        'source_paths': [],
     }
     if executable and Path(executable).name == executable:
         bin_path = dot_app / executable
+        bin_relative = f'{app_relative}/{executable}'
         if _safe_file(dot_app, bin_path, executable):
             from mobsf.StaticAnalyzer.views.ios.entitlements import (
                 extract_macho_signature_details,
@@ -192,11 +392,19 @@ def _ios_workspace_details(checksum):
             )
             macho = extract_macho_signature_details(bin_path)
             details.update(macho)
+            if macho.get('signed') and _relative_file(
+                    app_dir, bin_path, bin_relative):
+                details['source_paths'].append(bin_relative)
             profile = extract_mobileprovision(dot_app)
             if profile:
                 details['profile'] = profile
                 if not details.get('signer'):
                     details['signer'] = profile.get('signer') or ''
+    provision = dot_app / 'embedded.mobileprovision'
+    provision_relative = f'{app_relative}/embedded.mobileprovision'
+    if details['provision_present'] and _relative_file(
+            app_dir, provision, provision_relative):
+        details['source_paths'].append(provision_relative)
     return details
 
 
@@ -258,6 +466,9 @@ def _ios_signing_info(checksum, binary_info, bundle_id):
     rows = info['rows']
     _add_row(rows, '状态', '已签名')
     _add_row(rows, '签名方式', _ios_method(authority, entitlements, profile_name))
+    source_paths = live.get('source_paths') or []
+    if source_paths:
+        _add_row(rows, '来源文件', '\n'.join(source_paths))
     _add_row(rows, 'identifier', identifier)
     _add_row(rows, 'team', team_id)
     _add_row(rows, 'team_name', team_name)
@@ -322,7 +533,7 @@ def _parse_android_cert_info(certificate_info):
     return parsed
 
 
-def _android_signing_info(certificate_analysis, package_name):
+def _android_signing_info(certificate_analysis, package_name, md5=''):
     info = empty_signing_info('android')
     cert = _as_dict(certificate_analysis)
     certificate_info = _text(cert.get('certificate_info'))
@@ -337,6 +548,9 @@ def _android_signing_info(certificate_analysis, package_name):
     rows = info['rows']
     _add_row(rows, '状态', '已签名')
     _add_row(rows, '签名方式', method)
+    source_paths = _android_source_paths(md5, parsed['schemes'])
+    if source_paths:
+        _add_row(rows, '来源文件', '\n'.join(source_paths))
     _add_row(rows, 'package', package_name)
     for scheme, on in parsed['schemes']:
         _add_row(rows, f'{scheme} signature', 'True' if on else 'False')
@@ -344,6 +558,7 @@ def _android_signing_info(certificate_analysis, package_name):
     cert_rows = info['certificate_rows']
     for key, value in parsed['fields']:
         _add_row(cert_rows, key, value)
+    info['signing_block_rows'] = _signing_block_rows(md5)
     return info
 
 
@@ -365,5 +580,5 @@ def build_package_signing(
     if platform == 'android':
         if app_type == 'so':
             return empty_signing_info('android')
-        return _android_signing_info(certificate_analysis, package_name)
+        return _android_signing_info(certificate_analysis, package_name, md5)
     return empty_signing_info(platform)
