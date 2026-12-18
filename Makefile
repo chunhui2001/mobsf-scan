@@ -37,7 +37,8 @@ logs: ## 查看日志
 status: ## 查看容器状态
 	$(COMPOSE) ps
 
-# make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arkomobile-unsigned.ipa
+# make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arko_mobile-1.0.0-11.aab ARGS=--rescan
+# make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arkomobile-unsigned.ipa ARGS=--rescan
 # make check FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arkomobile-unsigned.ipa
 # make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/app-release.apk
 # make check FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/app-release.apk
