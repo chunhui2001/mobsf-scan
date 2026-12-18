@@ -274,6 +274,37 @@
       font-size: 0.78rem;
       color: var(--muted);
     }
+    .success-callout {
+      margin: 0;
+      padding: 14px 16px 16px;
+      border-top: 1px solid var(--line);
+      background: rgba(52, 211, 153, 0.06);
+    }
+    .success-callout h3 {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--accent-2);
+    }
+    .success-callout p,
+    .success-callout li {
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .success-callout .muted-note {
+      color: var(--muted);
+    }
+    .success-callout ol,
+    .success-callout ul {
+      margin: 0;
+      padding-left: 1.2rem;
+    }
+    .success-callout li { margin: 0.4rem 0; }
+    .success-callout ul { margin-top: 0.3rem; }
+    .success-callout code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+    }
   </style>
 </head>
 <body>
@@ -364,6 +395,7 @@ adb install -r universal.apk</pre>
           <li>点击上方「下载」或扫码获取安装包</li>
           <li>用文件管理器打开下载的 APK</li>
           <li>按提示允许「安装未知应用」权限并完成安装</li>
+          <li>系统提示「应用已安装」并出现「打开」按钮，即表示安装完成</li>
         </ol>
         <div class="adb-callout" style="border-left: none;border-right: none; border-bottom: none; border-top-right-radius: 0; border-top-left-radius: 0;">
           <span class="adb-label">也可通过电脑 ADB</span>
@@ -380,26 +412,86 @@ adb install -r universal.apk</pre>
               </ol>
             </li>
             <li>用数据线连接电脑，并在手机上点「允许」调试</li>
-            <li>在电脑执行下方命令：</li>
+            <li>在电脑执行下方命令。最后一行打印 <code>Success</code> 即表示安装成功：</li>
           </ol>
           <code class="adb-cmd" style="border-radius: 0;"><span class="prompt">$</span>adb install -r "{{ file_name }}"</code>
+        </div>
+        <div class="success-callout">
+          <h3>怎样判断安装、启动成功</h3>
+          <p class="muted-note" style="margin-top:0;">下面几项都核对通过，即为安装并启动成功。{% if app_name %}桌面显示名一般为 <strong>{{ app_name }}</strong>。{% endif %}{% if package_name %} 包名 <code>{{ package_name }}</code>。{% endif %}</p>
+          <ol>
+            <li>安装完成：文件管理器提示「应用已安装」，或 ADB 最后一行是 <code>Success</code>。</li>
+            <li>能找到 App：桌面或应用抽屉出现 {% if app_name %}<strong>{{ app_name }}</strong>{% else %}该 App{% endif %} 图标；打开 <strong>设置 → 应用</strong> 也能看到它。</li>
+            <li>启动成功：点图标进入启动页、登录页或首页，画面可以操作；回到桌面后再点一次，以及从多任务划掉后再打开，都仍能进入。</li>
+            <li>图标已出现但一点就退回桌面：安装已完成，启动失败。记下闪退时间和系统提示后反馈。</li>
+          </ol>
         </div>
         {% endif %}
       {% elif platform == 'ios' %}
         <ol style="margin: 14px 16px;margin-left: 25px;">
-          <li>在 Mac / PC 安装 <a href="https://sideloadly.io/" style="color:var(--accent)" target="_blank" rel="noopener">Sideloadly</a>（或 AltStore）</li>
-          <li>用数据线连接 iPhone，并在手机上点「信任此电脑」</li>
-          <li>把下载的 <code>{{ file_name }}</code> 拖进 Sideloadly，登录 Apple ID 后点 Start</li>
-          <li>在 iPhone：设置 → 通用 → VPN 与设备管理 → 信任你的 Apple ID</li>
+          <li>先点上方「下载 {{ file_name }}」。Windows 还需安装 iTunes 或「Apple 设备」应用，电脑才能识别 iPhone。</li>
+          <li>在 Mac / PC 安装 <a href="https://sideloadly.io/" style="color:var(--accent)" target="_blank" rel="noopener">Sideloadly</a>（或 AltStore），打开后确认能看到已连接的 iPhone 型号。</li>
+          <li>用数据线连接 iPhone。手机弹出「要信任此电脑吗？」时点「信任」，并输入锁屏密码。</li>
+          <li>把下载的 <code>{{ file_name }}</code> 拖进 Sideloadly，登录 Apple ID 后点 Start。若弹出双重认证，在手机上允许并输入验证码。等待进度走完，期间保持连线。</li>
+          <li>在 iPhone：<strong>设置 → 通用 → VPN 与设备管理</strong> → 点「开发者 App」下你的 Apple ID → 点「信任」并再次确认。信任时请关闭 VPN / 代理。</li>
         </ol>
         <div class="adb-callout" style="border-left: none;border-right: none; border-bottom: none; border-top-right-radius: 0; border-top-left-radius: 0;">
           <span class="adb-label">iOS 16+：打开 开发者模式</span>
           <ol class="adb-steps" style="margin-bottom: 0;">
-            <li>先完成上方安装，使「开发者模式」开关出现在设置里（未装过开发者 App 时该项可能不显示）</li>
+            <li>先完成上方安装，使「开发者模式」开关出现在设置里（未装过开发者 App 时该项可能不显示）。装完后如仍看不到，把「设置」从后台完全划掉再打开。</li>
             <li>打开 <strong>设置 → 隐私与安全性</strong>，滑到页面底部</li>
             <li>打开 <strong>开发者模式</strong>，按提示点「重新启动」</li>
-            <li>重启后在锁屏提示中点「打开」并输入密码确认</li>
+            <li>重启解锁后，在锁屏提示中点「打开」并输入密码确认。回到设置后，该开关应为开启状态。</li>
           </ol>
+        </div>
+        <div class="success-callout">
+          <h3>怎样判断安装、启动成功</h3>
+          <p class="muted-note" style="margin-top:0;">
+            下面四项都核对通过，即为安装并启动成功。Sideloadly 点了 Start，或主屏幕刚出现图标，都还只完成了其中一步。
+            {% if app_name %}桌面显示名一般为 <strong>{{ app_name }}</strong>，可能与文件名不同。{% endif %}
+            {% if package_name %}Bundle ID <code>{{ package_name }}</code>。{% endif %}
+          </p>
+          <ol>
+            <li>
+              <strong>电脑侧安装完成</strong>
+              <ul>
+                <li>Sideloadly 进度走完，日志出现 <code>Done</code> / <code>Installation completed</code> 或同等成功提示，并且没有红色错误。</li>
+                <li>中途报错、进度卡住或设备消失，都视为安装未完成，按日志提示处理后重试。</li>
+              </ul>
+            </li>
+            <li>
+              <strong>手机上已经装上</strong>
+              <ul>
+                <li>主屏幕出现 {% if app_name %}<strong>{{ app_name }}</strong>{% else %}该 App{% endif %} 图标。找不到时，到「App 资源库」搜索，或打开 <strong>设置 → 通用 → iPhone 存储空间</strong> 查找。</li>
+                <li><strong>设置 → 通用 → VPN 与设备管理</strong> 出现「开发者 App」，条目是本次签名用的 Apple ID 邮箱。</li>
+                <li>此时点图标若弹出「不受信任的开发者」或「需要开发者模式」，说明安装已经完成，继续完成信任和开发者模式即可。</li>
+              </ul>
+            </li>
+            <li>
+              <strong>系统已放行</strong>
+              <ul>
+                <li>该 Apple ID 在「VPN 与设备管理」中显示已信任，并列出已安装的开发者 App。</li>
+                <li>iOS 16+：「开发者模式」开关为开启，且已按提示重启并在锁屏确认过。</li>
+              </ul>
+            </li>
+            <li>
+              <strong>启动成功</strong>
+              <ul>
+                <li>点图标进入 {% if app_name %}{{ app_name }}{% else %}该 App{% endif %} 自己的界面，画面可以操作。</li>
+                <li>系统不再弹出「不受信任的开发者」「需要开发者模式」「无法验证 App」。</li>
+                <li>回到主屏幕后再点一次，以及从多任务划掉后再打开，都仍能进入。</li>
+              </ul>
+            </li>
+          </ol>
+          <p class="muted-note" style="margin-bottom: 0.35rem;"><strong>这些提示分别表示什么</strong></p>
+          <ul>
+            <li>「不受信任的开发者」：安装已完成，去信任本次签名用的 Apple ID。</li>
+            <li>「需要开发者模式」：安装已完成，按上方步骤打开开发者模式并重启确认。</li>
+            <li>「无法验证 App」：换网络、关闭 VPN，确认日期与时间为自动设置后再点图标。</li>
+            <li>「VPN 与设备管理」整项都没有，或到处都找不到图标：安装未完成，回到 Sideloadly 查看红色错误后重试。</li>
+            <li>图标已出现且系统不再拦截，但一点就退回主屏幕：安装已完成，启动失败。记下闪退时间和界面提示后反馈。</li>
+            <li>大约 7 天后突然打不开：免费 Apple ID 签名已过期，用同一 Apple ID 再装一次即可。</li>
+          </ul>
         </div>
         <p class="muted-note" style="margin: 0; background: rgba(148, 163, 184, 0.06); padding: 14px 14px;border-top: 1px solid var(--line);">免费 Apple ID 签名约 7 天失效；若已是企业/开发者签名包，可用 Xcode / Configurator / TestFlight 分发。</p>
       {% else %}
