@@ -13,6 +13,12 @@
       <a class="nav-link" id="signing-tab" href="#signing-pane" role="tab"
          aria-controls="signing-pane" aria-selected="false"><i class="fas fa-certificate"></i> Signing</a>
     </li>
+    {% if anti_spy %}
+    <li class="nav-item">
+      <a class="nav-link" id="antispy-tab" href="#antispy-pane" role="tab"
+         aria-controls="antispy-pane" aria-selected="false"><i class="fas fa-user-shield"></i> AntiSPY</a>
+    </li>
+    {% endif %}
   </ul>
 </div>
 <style>
@@ -64,4 +70,25 @@ body.dark-mode #install-pane .install-card code.cmd {
   white-space: pre-line;
   word-break: break-all;
 }
+#antispy-pane .antispy-tab-root { padding-top: 0.35rem; }
+#antispy-pane .antispy-card h5 { margin-top: 1.1rem; margin-bottom: .45rem; font-size: 1rem; }
+#antispy-pane .antispy-table th,
+#antispy-pane .antispy-table td {
+  vertical-align: top;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+#antispy-pane .antispy-table th {
+  width: 14rem;
+  white-space: nowrap;
+  color: #5a6270;
+  font-weight: 400;
+}
+#antispy-pane .antispy-score { font-size: 1.5rem; font-weight: 700; }
+#antispy-pane .antispy-risk { color: #dc3545; }
+#antispy-pane .antispy-ok { color: #28a745; }
+#antispy-pane .antispy-suggestion { color: #856404; }
 </style>

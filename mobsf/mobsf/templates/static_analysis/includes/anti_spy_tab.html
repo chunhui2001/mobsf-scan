@@ -1,0 +1,259 @@
+{# AntiSPY 防抓包能力体检结果。Expects: anti_spy = dict (来自 anti_spy_check) #}
+<div class="antispy-tab-root">
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-lg-12">
+        <div class="card antispy-card">
+          <div class="card-body">
+            <h4 class="mb-3"><i class="fas fa-user-shield"></i> AntiSPY 防抓包体检</h4>
+
+            <p>
+              防抓包评分:
+              <span class="antispy-score">{{ anti_spy.score }} / {{ anti_spy.max_score }}</span>
+            </p>
+
+            {% if anti_spy.grabbing.conclusion %}
+            {% with level=anti_spy.grabbing.level %}
+            <div class="alert {% if level == 'high' %}alert-danger{% elif level == 'medium' %}alert-warning{% else %}alert-success{% endif %} mb-3" role="alert">
+              <strong><i class="fas fa-network-wired"></i> 抓包结论（Charles 等）: {{ anti_spy.grabbing.conclusion }}</strong>
+              {% if anti_spy.grabbing.is_flutter %}
+              <div style="font-size:.9rem;">Flutter 应用：OkHttp 的 SSL Pinning 对业务请求可能无效。</div>
+              {% endif %}
+              <ul class="mb-0 mt-2" style="font-size:.9rem;">
+                {% for r in anti_spy.grabbing.reasons %}
+                <li>{{ r }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+            {% endwith %}
+            {% endif %}
+
+            <h5>抓包工具补充说明</h5>
+            <p class="text-muted" style="font-size:.9rem;">除 Charles 外，以下工具也可用于对移动应用抓包。对于本应用（配置层信任 user 证书），以下工具理论上均可抓包，建议实际测试验证。</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered antispy-table mb-0">
+                <thead>
+                  <tr><th style="width: 8rem;">类别</th><th style="width: 13rem;">工具</th><th>特点</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>桌面代理</td>
+                    <td><a href="/anti_spy/guide/burp-suite/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">Burp Suite <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>功能最强的安全测试平台，可作为代理抓取并修改 HTTPS 流量</td>
+                  </tr>
+                  <tr>
+                    <td>桌面代理</td>
+                    <td><a href="/anti_spy/guide/mitmproxy/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">mitmproxy / mitmweb <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>开源命令行 / Web 代理，支持 Python 脚本自动化</td>
+                  </tr>
+                  <tr>
+                    <td>桌面代理</td>
+                    <td><a href="/anti_spy/guide/owasp-zap/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">OWASP ZAP <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>开源安全扫描器，可作为代理被动抓包</td>
+                  </tr>
+                  <tr>
+                    <td>桌面代理</td>
+                    <td><a href="/anti_spy/guide/fiddler/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">Fiddler <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>Windows 上经典的 HTTP 调试代理</td>
+                  </tr>
+                  <tr>
+                    <td>桌面代理</td>
+                    <td><a href="/anti_spy/guide/proxyman/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">Proxyman <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>macOS 上现代的抓包代理（Charles 替代）</td>
+                  </tr>
+                  <tr>
+                    <td>手机端</td>
+                    <td><a href="/anti_spy/guide/httpcanary/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">HttpCanary（汉信/鸿鸣） <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>移动端抓包神器，可直接在手机抓 HTTPS，无需电脑</td>
+                  </tr>
+                  <tr>
+                    <td>手机端</td>
+                    <td><a href="/anti_spy/guide/whalesys/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">WhaleSys <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>另一款手机端抓包工具</td>
+                  </tr>
+                  <tr>
+                    <td>原始包捕获</td>
+                    <td><a href="/anti_spy/guide/wireshark/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">Wireshark <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>抓取底层网络包进行协议分析</td>
+                  </tr>
+                  <tr>
+                    <td>原始包捕获</td>
+                    <td><a href="/anti_spy/guide/tcpdump/?from={{ md5 }}" target="_blank" rel="noopener noreferrer">tcpdump <i class="fas fa-external-link-alt"></i></a></td>
+                    <td>命令行包捕获工具，需 root 权限</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {% if anti_spy.risks %}
+            <h5>风险项</h5>
+            <ul class="antispy-risk">
+              {% for risk in anti_spy.risks %}
+              <li>✗ {{ risk }}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+
+            <h5>Manifest 安全配置</h5>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered antispy-table mb-0">
+                <tbody>
+                  <tr>
+                    <th>调试模式 (debuggable)</th>
+                    <td>{% if anti_spy.manifest.debuggable == 'false' %}<span class="antispy-ok">✓ false</span>{% else %}<span class="antispy-risk">✗ {{ anti_spy.manifest.debuggable }}</span>{% endif %}</td>
+                  </tr>
+                  <tr>
+                    <th>允许备份 (allowBackup)</th>
+                    <td>{% if anti_spy.manifest.allowBackup == 'false' %}<span class="antispy-ok">✓ false</span>{% else %}<span class="antispy-risk">✗ {{ anti_spy.manifest.allowBackup }}</span>{% endif %}</td>
+                  </tr>
+                  <tr>
+                    <th>明文交通 (usesCleartextTraffic)</th>
+                    <td>{% if anti_spy.manifest.usesCleartextTraffic == 'false' %}<span class="antispy-ok">✓ false</span>{% else %}<span class="antispy-risk">✗ {{ anti_spy.manifest.usesCleartextTraffic }} [风险]</span>{% endif %}</td>
+                  </tr>
+                  <tr>
+                    <th>网络安全配置</th>
+                    <td>{{ anti_spy.manifest.networkSecurityConfig|default:"未配置" }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {% if anti_spy.netsec.found %}
+            <h5>Network Security Config ({{ anti_spy.netsec.file }})</h5>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered antispy-table mb-0">
+                <tbody>
+                  <tr>
+                    <th>信任 user 证书</th>
+                    <td>{% if anti_spy.netsec.trust_user %}<span class="antispy-risk">✗ 是 [高危，可被抓包]</span>{% else %}<span class="antispy-ok">✓ 否</span>{% endif %}</td>
+                  </tr>
+                  <tr>
+                    <th>信任 system 证书</th>
+                    <td>{{ anti_spy.netsec.trust_system }}</td>
+                  </tr>
+                  <tr>
+                    <th>pin-set 证书固定</th>
+                    <td>{% if anti_spy.netsec.has_pin_set %}<span class="antispy-ok">✓ 已配置</span>{% else %}<span class="antispy-risk">✗ 未配置</span>{% endif %}</td>
+                  </tr>
+                  <tr>
+                    <th>overridePins 旁路</th>
+                    <td>{{ anti_spy.netsec.override_pins }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {% endif %}
+
+            <h5>DEX 层防抓包检测</h5>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered antispy-table mb-0">
+                <tbody>
+                  <tr>
+                    <th>SSL Pinning</th>
+                    <td>{% if anti_spy.ssl_pinning.detected %}<span class="antispy-ok">✓ 已启用</span>{% else %}<span class="antispy-risk">✗ 未发现</span>{% endif %}</td>
+                  </tr>
+                  <tr>
+                    <th>反调试/反模拟器/反Root</th>
+                    <td>{% if anti_spy.anti_detect.detected %}<span class="antispy-ok">✓ 已启用</span>{% else %}<span class="antispy-risk">✗ 未发现</span>{% endif %}</td>
+                  </tr>
+                  <tr>
+                    <th>加固/安全SDK</th>
+                    <td>{% if anti_spy.packer.detected or anti_spy.so_files.has_secure %}<span class="antispy-ok">✓ 已启用</span>{% else %}<span class="antispy-risk">✗ 未发现</span>{% endif %}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {% if anti_spy.security_sdks %}
+            <h5>安全SDK / 加固指纹识别</h5>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered antispy-table mb-0">
+                <thead>
+                  <tr><th>厂商</th><th>产品</th><th>证据</th></tr>
+                </thead>
+                <tbody>
+                  {% for sdk in anti_spy.security_sdks %}
+                  <tr>
+                    <td>{{ sdk.vendor }}</td>
+                    <td>{{ sdk.product }}</td>
+                    <td class="mono">{{ sdk.evidence }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% endif %}
+
+            <h5>代码混淆检测</h5>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered antispy-table mb-0">
+                <tbody>
+                  <tr>
+                    <th>代码混淆</th>
+                    <td>{% if anti_spy.obfuscation.detected %}<span class="antispy-ok">✓ 已启用</span>{% else %}<span class="antispy-risk">✗ 未检测到</span>{% endif %}</td>
+                  </tr>
+                  {% if anti_spy.obfuscation.detected %}
+                  <tr>
+                    <th>类名统计</th>
+                    <td>总类 {{ anti_spy.obfuscation.total_classes }}，单字母类 {{ anti_spy.obfuscation.single_char_classes }}，短名类(≤2) {{ anti_spy.obfuscation.short_name_classes }}（{{ anti_spy.obfuscation.short_name_ratio }}）</td>
+                  </tr>
+                  {% endif %}
+                </tbody>
+              </table>
+            </div>
+            {% if anti_spy.obfuscation.markers %}
+            <h5>混淆器特征</h5>
+            <ul>
+              {% for mk in anti_spy.obfuscation.markers %}
+              <li>{{ mk.name }} — <code>{{ mk.evidence }}</code></li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+
+            {% if anti_spy.urls.total %}
+            <h5>接口地址清单 <small class="text-muted">（硬编码 URL，已过滤 XML namespace / 文档链接等噪音，共 {{ anti_spy.urls.total }} 条 / {{ anti_spy.urls.host_count }} 个域名）</small></h5>
+            <div class="table-responsive mb-3" style="max-height: 32rem; overflow-y: auto;">
+              <table class="table table-sm table-bordered antispy-table mb-0">
+                <thead>
+                  <tr><th style="width: 16rem;">域名</th><th>接口地址（URL）</th></tr>
+                </thead>
+                <tbody>
+                  {% for host, url_list in anti_spy.urls.hosts.items %}
+                  <tr>
+                    <td class="mono">{{ host }}</td>
+                    <td>
+                      {% for u in url_list %}
+                      <div class="mono" style="font-size: .82rem; word-break: break-all;">{{ u }}</div>
+                      {% endfor %}
+                    </td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted" style="font-size: .85rem;">注：以下为静态提取的硬编码 URL 子集；Flutter/native 层及运行时动态拼接的接口无法被静态扫描完整。</p>
+            {% endif %}
+
+            {% if anti_spy.ssl_pinning.detected and anti_spy.ssl_pinning.classes %}
+            <h5>SSL Pinning 特征</h5>
+            <ul>
+              {% for c in anti_spy.ssl_pinning.classes %}
+              <li><code>{{ c }}</code></li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+
+            {% if anti_spy.suggestions %}
+            <h5>建议</h5>
+            <ul class="antispy-suggestion">
+              {% for s in anti_spy.suggestions %}
+              <li>⚠ {{ s }}</li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

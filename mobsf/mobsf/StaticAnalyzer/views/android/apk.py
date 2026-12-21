@@ -256,6 +256,9 @@ def generate_dynamic_context(request, app_dic, checksum, context, api):
     if settings.VT_ENABLED:
         vt = VirusTotal.VirusTotal(checksum)
         context['virus_total'] = vt.get_result(app_dic['app_path'])
+    # AntiSPY 防抓包体检结果（由 mobsf_scan.py 推送保存）
+    from mobsf.MobSF.anti_spy_store import load_anti_spy_result
+    context['anti_spy'] = load_anti_spy_result(checksum)
     template = 'static_analysis/android_binary_analysis.html'
     return context if api else render(request, template, context)
 

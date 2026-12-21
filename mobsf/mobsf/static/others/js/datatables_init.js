@@ -45,10 +45,13 @@
   // Initialize each table when it first becomes visible. Small tables
   // skip paging, search and the entry count. Signing tables are
   // two-column key/value lists (no thead) and must stay plain HTML.
+  // AntiSPY tables are the same key/value shape and must also stay plain.
   var SMALL_TABLE = 10;
   $(function () {
     $('table').each(function () {
-      if (this.dataset.empty || this.classList.contains('signing-table')) {
+      if (this.dataset.empty
+          || this.classList.contains('signing-table')
+          || this.classList.contains('antispy-table')) {
         return;
       }
       mobsfWhenVisible(this, function (table) {

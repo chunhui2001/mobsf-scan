@@ -3,7 +3,8 @@
   var panes = {
     scores: { pane: 'scores-pane', tab: 'scores-tab', hash: '' },
     install: { pane: 'install-pane', tab: 'install-tab', hash: '#install' },
-    signing: { pane: 'signing-pane', tab: 'signing-tab', hash: '#signing' }
+    signing: { pane: 'signing-pane', tab: 'signing-tab', hash: '#signing' },
+    antispy: { pane: 'antispy-pane', tab: 'antispy-tab', hash: '#antispy' }
   };
 
   function showPane(name) {
@@ -37,6 +38,10 @@
     e.preventDefault();
     showPane('signing');
   });
+  $('#antispy-tab').on('click', function (e) {
+    e.preventDefault();
+    showPane('antispy');
+  });
 
   // Sidebar anchors belong to Scores
   $('.sidebar a.nav-link[href^="#"]').on('click', function () {
@@ -47,6 +52,8 @@
     showPane('install');
   } else if (location.hash === '#signing') {
     showPane('signing');
+  } else if (location.hash === '#antispy') {
+    showPane('antispy');
   }
 })();
 </script>

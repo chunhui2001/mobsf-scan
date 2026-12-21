@@ -337,3 +337,30 @@ def api_delete_suppression(request):
     else:
         response = make_api_response(resp, 200)
     return response
+
+
+@request_method(['POST'])
+@csrf_exempt
+def api_anti_spy_save(request):
+    """POST - Save AntiSPY anti-grab-pack check result."""
+    if 'hash' not in request.POST or 'result' not in request.POST:
+        return make_api_response(
+            {'error': 'Missing Parameters'}, 422)
+    checksum = request.POST['hash']
+    if not is_md5(checksum):
+        return make_api_response(
+            {'error': 'Invalid Checksum'}, 422)
+    import json
+    try:
+        result = json.loads(request.POST['result'])
+    except ValueError:
+        return make_api_response(
+            {'error': 'Invalid result JSON'}, 422)
+    if not isinstance(result, dict):
+        return make_api_response(
+            {'error': 'Invalid result'}, 422)
+    from mobsf.MobSF.anti_spy_store import save_anti_spy_result
+    if not save_anti_spy_result(checksum, result):
+        return make_api_response(
+            {'error': 'Failed to save'}, 500)
+    return make_api_response({'status': 'ok'}, 200)

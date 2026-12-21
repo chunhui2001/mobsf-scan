@@ -52,6 +52,7 @@ from mobsf.StaticAnalyzer.views.android.views import (
 )
 from mobsf.StaticAnalyzer.views.windows import windows
 from mobsf.StaticAnalyzer.views.android import static_analyzer as android_sa
+from mobsf.StaticAnalyzer.views.android.anti_spy_guide import anti_spy_guide
 from mobsf.StaticAnalyzer.views.ios import static_analyzer as ios_sa
 from mobsf.StaticAnalyzer.views.ios.views import view_source as io_view_source
 
@@ -102,6 +103,7 @@ urlpatterns = [
     re_path(r'^api/v1/scans$', api_sz.api_recent_scans),
     re_path(r'^api/v1/compare$', api_sz.api_compare),
     re_path(r'^api/v1/scorecard$', api_sz.api_scorecard),
+    re_path(r'^api/v1/antispy/save$', api_sz.api_anti_spy_save),
     # Static Suppression
     re_path(r'^api/v1/suppress_by_rule$', api_sz.api_suppress_by_rule_id),
     re_path(r'^api/v1/suppress_by_files$', api_sz.api_suppress_by_files),
@@ -255,6 +257,10 @@ if not settings.API_ONLY:
         re_path(fr'^static_analyzer/{checksum_regex}/$',
                 android_sa.static_analyzer,
                 name='static_analyzer'),
+        # AntiSPY 抓包工具使用指导页面（公开访问）
+        re_path(r'^anti_spy/guide/(?P<slug>[a-z0-9-]+)/$',
+                anti_spy_guide,
+                name='anti_spy_guide'),
         # Remove this is version 4/5
         re_path(r'^source_code/$', source_tree.run, name='tree_view'),
         re_path(r'^source_code/nodes/$',

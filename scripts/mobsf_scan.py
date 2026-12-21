@@ -10,6 +10,8 @@ import argparse
 import json
 import mimetypes
 import os
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -18,6 +20,8 @@ import uuid
 from http.client import HTTPResponse
 from pathlib import Path
 from typing import cast, final
+
+from anti_spy_check import AnalyzeResult
 
 ROOT = Path(__file__).resolve().parent.parent
 SUPPORTED = {".apk", ".aab", ".ipa", ".xapk", ".apks", ".zip", ".appx"}
@@ -122,6 +126,11 @@ class MobSF:
     def pdf(self, file_hash: str) -> bytes:
         return self._form_raw("download_pdf", {"hash": file_hash})
 
+    def save_anti_spy(self, file_hash: str, result: AnalyzeResult) -> None:
+        """推送 AntiSPY 体检结果到 MobSF，供详情页 AntiSPY tab 展示。"""
+        fields = {"hash": file_hash, "result": json.dumps(result, ensure_ascii=False)}
+        _ = self._form("antispy/save", fields)
+
 
 def print_summary(card: JsonObj) -> None:
     print("\n========== MobSF 评分卡 ==========")
@@ -140,6 +149,74 @@ def print_summary(card: JsonObj) -> None:
     print("==================================")
 
 
+def run_anti_spy_check(apk_path: Path, out_dir: Path) -> AnalyzeResult | None:
+    """运行防抓包体检（仅 APK）。返回体检结果，失败时返回 None。"""
+    if apk_path.suffix.lower() != ".apk":
+        return None
+    script = Path(__file__).parent / "anti_spy_check.py"
+    if not script.is_file():
+        return None
+    report_path = out_dir / "anti_spy_report.json"
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(script), str(apk_path), "-o", str(report_path), "--json"],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        if proc.returncode != 0:
+            print(f"[!] 防抓包体检失败: {proc.stderr[:200]}", file=sys.stderr)
+            return None
+        result = cast(AnalyzeResult, json.loads(proc.stdout))
+        print("\n========== 防抓包体检 ==========")
+        print(f"防抓包评分: {result['score']}/{result['max_score']}")
+        m = result['manifest']
+        checks = [
+            (m['debuggable'], '调试模式'),
+            (m['allowBackup'], '允许备份'),
+            (m['usesCleartextTraffic'], '明文交通'),
+        ]
+        for val, label in checks:
+            icon = "✓" if val == "false" else "✗"
+            print(f"  {icon} {label}: {val}")
+        ns = result['netsec']
+        if ns['found']:
+            tu = "✗ 信任user证书[高危]" if ns['trust_user'] else "✓ 不信任user证书"
+            print(f"  {tu}")
+            pin = "✓" if ns['has_pin_set'] else "✗"
+            print(f"  {pin} netsec pin-set: {'已配置' if ns['has_pin_set'] else '未配置'}")
+        sp = result['ssl_pinning']
+        print(f"  {'✓' if sp['detected'] else '✗'} SSL Pinning(DEX): {'已启用' if sp['detected'] else '未发现'}")
+        ad = result['anti_detect']
+        print(f"  {'✓' if ad['detected'] else '✗'} 反调试/反模拟器/反Root: {'已启用' if ad['detected'] else '未发现'}")
+        pk = result['packer']
+        so = result['so_files']
+        has_protect = pk['detected'] or so['has_secure']
+        print(f"  {'✓' if has_protect else '✗'} 加固/安全SDK: {'已启用' if has_protect else '未发现'}")
+        obf = result['obfuscation']
+        print(f"  {'✓' if obf['detected'] else '✗'} 代码混淆: {'已启用' if obf['detected'] else '未检测到'}")
+        grabbing = result['grabbing']
+        if grabbing['conclusion']:
+            print(f"  抓包结论: {grabbing['conclusion']}")
+        risks = result['risks']
+        if risks:
+            print("  风险项:")
+            for r in risks:
+                print(f"    ✗ {r}")
+        suggestions = result['suggestions']
+        if suggestions:
+            print("  建议:")
+            for s in suggestions:
+                print(f"    ⚠ {s}")
+        print("==================================")
+        print(f"[*] 体检报告: {report_path}")
+        return result
+    except (subprocess.TimeoutExpired, json.JSONDecodeError, OSError) as exc:
+        print(f"[!] 防抓包体检异常: {exc}", file=sys.stderr)
+        return None
+
+
 class Args(argparse.Namespace):
     """argparse 仅在属性不存在时写入 default，因此默认值统一在此初始化。"""
 
@@ -154,6 +231,7 @@ class Args(argparse.Namespace):
         self.min_score: int = int(os.environ.get("MOBSF_MIN_SCORE", "0"))
         self.no_pdf: bool = False
         self.rescan: bool = False
+        self.no_anti_spy: bool = False
         self.timeout: int = 3600
 
 
@@ -176,6 +254,9 @@ def parse_args() -> Args:
         help=f"安全评分参考下限，仅打印门禁结果不改退出码（默认 {args.min_score}）",
     )
     _ = parser.add_argument("--no-pdf", action="store_true", help="不下载 PDF 报告")
+    _ = parser.add_argument(
+        "--no-anti-spy", action="store_true", help="跳过防抓包体检（仅 APK 生效）"
+    )
     _ = parser.add_argument(
         "--rescan", action="store_true", help="忽略缓存强制重新扫描"
     )
@@ -231,6 +312,16 @@ def main() -> None:
         )
         if not args.no_pdf:
             _ = (out_dir / "report.pdf").write_bytes(client.pdf(file_hash))
+
+        # 防抓包体检（仅 APK）并推送到 MobSF 供 AntiSPY tab 展示
+        if not args.no_anti_spy:
+            anti_spy_result = run_anti_spy_check(file_path, out_dir)
+            if anti_spy_result is not None:
+                try:
+                    client.save_anti_spy(file_hash, anti_spy_result)
+                    print("[*] AntiSPY 结果已推送到 MobSF（详情页 AntiSPY tab 可查看）")
+                except SystemExit as exc:
+                    print(f"[!] AntiSPY 推送失败: {exc}", file=sys.stderr)
 
         print_summary(card)
         print(f"[*] 报告已拉取到本地: {out_dir}")

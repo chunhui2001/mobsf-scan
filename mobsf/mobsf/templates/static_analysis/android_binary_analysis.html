@@ -404,6 +404,11 @@
 <div id="signing-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="signing-tab">
   {% include "static_analysis/includes/signing_tab.html" with platform="android" %}
 </div>
+{% if anti_spy %}
+<div id="antispy-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="antispy-tab">
+  {% include "static_analysis/includes/anti_spy_tab.html" %}
+</div>
+{% endif %}
 <div id="scores-pane" class="report-tab-pane" role="tabpanel" aria-labelledby="scores-tab">
 
  <!-- Main content -->

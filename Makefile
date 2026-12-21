@@ -7,7 +7,7 @@ PY312 := /opt/homebrew/bin/python3.12
 VENV := $(CURDIR)/mobsf/.venv
 PYRIGHT_CFG := mobsf/pyrightconfig.json
 
-.PHONY: help init build up down restart logs status scan check clean venv venv-clean
+.PHONY: help init build up down restart logs status scan antispy check clean venv venv-clean
 
 help: ## 显示帮助
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS=":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -45,6 +45,10 @@ status: ## 查看容器状态
 scan: ## 扫描安装包: make scan FILE=path/to/app.apk
 	@test -n "$(FILE)" || (echo "用法: make scan FILE=app.apk" && exit 1)
 	$(PY) scripts/mobsf_scan.py $(FILE) $(ARGS)
+
+antispy: ## 仅做防抓包体检: make antispy FILE=path/to/app.apk
+	@test -n "$(FILE)" || (echo "用法: make antispy FILE=app.apk" && exit 1)
+	$(PY) scripts/anti_spy_check.py $(FILE)
 
 check: ## 解压 + grep + Gitleaks: make check FILE=path/to/app.ipa
 	@test -n "$(FILE)" || (echo "用法: make check FILE=app.ipa" && exit 1)

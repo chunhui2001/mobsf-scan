@@ -1,0 +1,76 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ guide.name }} - 抓包工具使用指导 | MobSF AntiSPY</title>
+  <link rel="icon" href="{% static "img/favicon.ico" %}">
+  <link rel="stylesheet" href="{% static "adminlte/plugins/fontawesome-free/css/all.min.css" %}">
+  <link rel="stylesheet" href="{% static "adminlte/dashboard/css/adminlte.min.css" %}">
+  <style>
+    body { background: #f4f6f9; font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    .guide-container { max-width: 920px; margin: 2rem auto; padding: 0 1rem; }
+    .guide-card { background: #fff; border-radius: .5rem; padding: 1.75rem 2.25rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .guide-card h1 { font-size: 1.55rem; margin-bottom: .5rem; }
+    .guide-card h4 { margin-top: 1.6rem; margin-bottom: .6rem; font-size: 1.1rem; border-bottom: 1px solid #e3e7ee; padding-bottom: .3rem; }
+    .guide-meta { margin-bottom: 1rem; }
+    .guide-meta .badge { font-size: .85rem; }
+    .guide-meta a { margin-left: .75rem; }
+    .guide-steps { padding-left: 1.25rem; }
+    .guide-steps > li { margin-bottom: 1rem; }
+    .guide-steps .step-title { font-weight: 600; }
+    .guide-steps p { margin: .25rem 0 0 0; color: #444; line-height: 1.7; }
+    .guide-card ul, .guide-card ol { line-height: 1.8; }
+    .guide-back { display: inline-block; margin-top: 1.5rem; }
+    code { background: #f4f6f9; padding: .1rem .35rem; border-radius: .25rem; }
+  </style>
+</head>
+<body>
+  <div class="guide-container">
+    <div class="guide-card">
+      <h1><i class="fas fa-toolbox"></i> {{ guide.name }} 使用指导</h1>
+      <div class="guide-meta">
+        <span class="badge badge-secondary">{{ guide.category }}</span>
+        <a href="{{ guide.official_url }}" target="_blank" rel="noopener noreferrer">
+          官方网址 <i class="fas fa-external-link-alt"></i>
+        </a>
+      </div>
+
+      <h4>概述</h4>
+      <p>{{ guide.overview }}</p>
+
+      <h4>前提条件</h4>
+      <ul>
+        {% for p in guide.prerequisites %}
+        <li>{{ p }}</li>
+        {% endfor %}
+      </ul>
+
+      <h4>使用指导</h4>
+      <ol class="guide-steps">
+        {% for step in guide.steps %}
+        <li>
+          <span class="step-title">{{ forloop.counter }}. {{ step.title }}</span>
+          <p>{{ step.description }}</p>
+        </li>
+        {% endfor %}
+      </ol>
+
+      <h4>注意事项</h4>
+      <ul>
+        {% for n in guide.notes %}
+        <li>{{ n }}</li>
+        {% endfor %}
+      </ul>
+
+      {% if from_md5 %}
+      <a class="guide-back" href="/static_analyzer/{{ from_md5 }}/#antispy">&larr; 返回 AntiSPY 报告</a>
+      {% else %}
+      <a class="guide-back" href="/">&larr; 返回 MobSF 首页</a>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>
