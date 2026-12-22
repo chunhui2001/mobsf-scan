@@ -29,6 +29,7 @@ from mobsf.StaticAnalyzer.views.common.binary.macho import (
     is_debug_symbol_stripped,
 )
 from mobsf.StaticAnalyzer.views.common.pdf import (
+    get_pdf_logs,
     get_pdf_resource_policy,
     render_html_to_pdf,
 )
@@ -779,6 +780,16 @@ class PdfGenerationSecurityTests(SimpleTestCase):
                     RuntimeError, 'MOBSF_PDF_MAX_DOCUMENT_SIZE_MB'):
                 render_html_to_pdf(
                     '<html><body>' + 'A' * 2048 + '</body></html>')
+
+    def test_pdf_logs_bound_exception_text_without_mutating_source(self):
+        original = [{
+            'timestamp': '2026-01-01 00:00:00',
+            'status': 'Error',
+            'exception': 'x' * 5000,
+        }]
+        logs = get_pdf_logs(original)
+        self.assertEqual(len(logs[0]['exception']), 2000)
+        self.assertEqual(len(original[0]['exception']), 5000)
 
     def test_render_html_to_pdf_reports_render_timeout(self):
         from unittest import mock

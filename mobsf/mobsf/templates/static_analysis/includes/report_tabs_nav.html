@@ -1,4 +1,4 @@
-{# Scores / Install / Signing tabs at the top of static report pages #}
+{# Scores / Install / Signing / Frida Server / AntiSPY tabs at the top of static report pages #}
 <div class="container-fluid report-tabs-bar">
   <ul class="nav nav-tabs" id="packageReportTabs" role="tablist">
     <li class="nav-item">
@@ -12,6 +12,10 @@
     <li class="nav-item">
       <a class="nav-link" id="signing-tab" href="#signing-pane" role="tab"
          aria-controls="signing-pane" aria-selected="false"><i class="fas fa-certificate"></i> Signing</a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" id="frida-tab" href="#frida-pane" role="tab"
+         aria-controls="frida-pane" aria-selected="false"><i class="fas fa-bug"></i> Frida Server</a>
     </li>
     {% if anti_spy %}
     <li class="nav-item">

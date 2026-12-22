@@ -1,0 +1,629 @@
+{# Frida Server 教学文章。内容为静态教学材料，扫描数据仅用于展示当前包信息。 #}
+<div class="frida-tab-root">
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-lg-12">
+        <div class="card frida-card">
+          <div class="card-body">
+            <h4 class="mb-2"><i class="fas fa-bug"></i> Frida Server：从原理到移动端抓包实践</h4>
+            <p class="text-muted">
+              本页说明 frida-server 在移动安全测试中的作用、安装方式和常见实验。
+             它更适合与代理抓包、链路抓包结合使用，而不是单独代替它们。
+            </p>
+            <p class="frida-scan-meta">
+              当前扫描：<strong>{{ file_name }}</strong>
+              {% if md5 %} · MD5 <code>{{ md5 }}</code>{% endif %}
+            </p>
+
+            <div class="alert alert-warning" role="note">
+              <strong>使用边界：</strong>只在你拥有或明确授权的测试设备、测试 App 和测试账号上操作。
+              不要在生产环境或他人设备上关闭证书校验、修改网络请求或采集真实用户数据。
+            </div>
+
+            <h5><i class="fas fa-project-diagram"></i> 1. 先弄清：frida-server + frida CLI 各做什么</h5>
+            <p>
+              可以把它们理解为“设备端助手”和“电脑端操作台”：
+              <strong>frida-server</strong> 运行在手机或模拟器上，负责接收电脑连接，并在目标 App 进程中加载 JavaScript；
+              <strong>frida CLI</strong> 运行在电脑上，负责连接设备、选择目标 App、加载脚本并显示日志。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 12rem;">角色</th><th style="width: 10rem;">位置</th><th>主要作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>frida-server</td>
+                    <td>手机 / 模拟器</td>
+                    <td>提供设备端运行环境，接收 CLI 连接，把 Hook 脚本注入目标进程；默认通信端口通常是 <code>27042</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>frida CLI</td>
+                    <td>电脑</td>
+                    <td>通过 USB 或网络连接设备，查看进程、选择 App、加载/卸载脚本，并在终端显示日志。</td>
+                  </tr>
+                  <tr>
+                    <td>JavaScript Hook</td>
+                    <td>目标 App 内</td>
+                    <td>监听具体函数调用，读取或修改参数和返回值，例如 OkHttp 的请求和 URLSession 的请求。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="frida-flow mb-3" aria-label="Frida 通信路径">
+              <span>电脑：frida CLI</span>
+              <b>-&gt;</b>
+              <span>设备：frida-server</span>
+              <b>-&gt;</b>
+              <span>目标 App：JavaScript Hook</span>
+            </div>
+            <p><strong>一次完整的例子：观察 Android App 的 OkHttp 请求</strong></p>
+            <ol>
+              <li>在测试设备上启动 frida-server。</li>
+              <li>在电脑上执行 <code>frida -U -f com.example.app -l okhttp_log.js --no-pause</code>：CLI 通过 USB 连接 server，启动目标 App 并加载脚本。</li>
+              <li>脚本 Hook OkHttp 后，App 发起请求时记录 Method 和 URL，响应返回时记录状态码。</li>
+              <li>在电脑终端看到这些日志，就说明“frida CLI + frida-server + Hook脚本”共同完成了应用层数据观察。</li>
+            </ol>
+            <p>
+              <strong>不能混淆的边界：</strong>只有 frida-server 或只有 frida CLI，都不会自动抓取接口数据；
+              还需要目标 App 和对应的 Hook 脚本。Frida 观察的是应用层函数调用，不是 pcap，也不自动解密 HTTPS；
+              网络包是否真正发出，仍要用代理、Wireshark 或 tcpdump 交叉验证。
+            </p>
+
+            <h5><i class="fas fa-network-wired"></i> 2. Frida、代理和 Wireshark 如何配合</h5>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead>
+                  <tr><th style="width: 15rem;">工具</th><th>看到的层次</th><th>适合回答的问题</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Charles / Burp / mitmproxy</td>
+                    <td>应用层 HTTP/HTTPS 请求和响应；需要信任测试 CA 或其他 TLS 处理</td>
+                    <td>请求发到了哪个 URL？状态码、Header 和响应体是什么？</td>
+                  </tr>
+                  <tr>
+                    <td>Wireshark / tcpdump</td>
+                    <td>DNS、TCP、TLS 握手和数据包；HTTPS 内容默认仍是密文</td>
+                    <td>DNS 是否成功？连接是否建立？是否被重置或拦截？</td>
+                  </tr>
+                  <tr>
+                    <td>Frida + frida-server</td>
+                    <td>App 进程内的 API 调用、参数和返回值</td>
+                    <td>哪个 SDK 发起请求？请求在哪一层被修改或拒绝？</td>
+                  </tr>
+                  <tr>
+                    <td>Frida Gadget</td>
+                    <td>把 Frida 运行时嵌入 App 后，再由 CLI 连接</td>
+                    <td>非越狱/非 Root 测试机或需要随 App 启动的场景</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="alert alert-light border" role="note">
+              例如，App 使用 HTTPS 且开启了 Certificate Pinning：代理可能只能看到握手失败，
+              而 Frida 可能仍能在 OkHttp 或 URLSession 层看到请求 URL。这是“应用视角”与“网络视角”的差异，
+              不能仅凭 Frida 日志就断定请求已经成功到达服务器。
+            </div>
+
+            <h5><i class="fas fa-sitemap"></i> 3. 安装部署前的四个检查</h5>
+            <ol>
+              <li><strong>授权和设备状态：</strong>使用自己的测试机。frida-server 通常用于已 Root 的 Android 或越狱的 iOS；非 Root/非越狱设备可考虑 Gadget 模式。</li>
+              <li><strong>Client 与 Server 版本：</strong>建议使用相同版本。先执行 <code>frida --version</code>，再从
+                <a href="https://github.com/frida/frida/releases" target="_blank" rel="noopener noreferrer">Frida Releases <i class="fas fa-external-link-alt"></i></a>
+                下载匹配的服务端。MobSF 的动态分析会根据其 Python Frida 依赖准备匹配的服务端，手动实验也应以本机版本为准。</li>
+              <li><strong>CPU 架构：</strong>Android 常见映射为 <code>arm64-v8a -&gt; arm64</code>、<code>armeabi-v7a -&gt; arm</code>、<code>x86_64 -&gt; x86_64</code>；iOS 需要对应 <code>iphoneos-arm64</code> 或 <code>iphoneos-arm64e</code> 的软件包。</li>
+              <li><strong>连接方式：</strong>Android 优先 USB ADB；iOS USB 可使用 <code>frida -U</code>。Wi-Fi 连接只应在隔离的可信测试网络中，并明确配置服务端监听地址，不要直接把 Frida 端口暴露到不受信任网络。</li>
+            </ol>
+
+            <h5><i class="fas fa-terminal"></i> 4. 电脑端准备</h5>
+            <p>使用 Python 虚拟环境安装 Frida CLI，并确认 ADB 设备已连接：</p>
+            <pre><code>python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade frida-tools
+frida --version
+adb devices
+adb shell getprop ro.product.cpu.abilist</code></pre>
+            <p class="small text-muted mb-2">命令说明（与上方代码块一一对应）：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead>
+                  <tr><th style="width: 30rem;">命令</th><th>作用</th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>python3 -m venv .venv</code></td>
+                    <td>创建独立的 Python 虚拟环境，隔离 Frida 工具依赖，避免影响系统 Python。</td>
+                  </tr>
+                  <tr>
+                    <td><code>source .venv/bin/activate</code></td>
+                    <td>激活刚创建的虚拟环境，后续的 <code>python</code> 和 <code>pip</code> 将使用该环境。</td>
+                  </tr>
+                  <tr>
+                    <td><code>python -m pip install --upgrade frida-tools</code></td>
+                    <td>安装或升级 Frida 命令行工具，用于连接设备、启动目标 App 和加载 Hook 脚本。</td>
+                  </tr>
+                  <tr>
+                    <td><code>frida --version</code></td>
+                    <td>查看当前 Frida CLI 版本，用于下载与设备和客户端匹配的 frida-server。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb devices</code></td>
+                    <td>列出已连接的 Android 设备或模拟器，并检查设备是否已授权调试。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell getprop ro.product.cpu.abilist</code></td>
+                    <td>查询设备 CPU 架构列表，用于选择 arm64、arm、x86 或 x86_64 对应的 frida-server。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              Windows 上虚拟环境激活命令通常为 <code>.venv\Scripts\activate</code>。
+              如果 <code>adb devices</code> 看不到设备，先处理 USB 调试授权，再继续。
+            </p>
+
+            <h5><i class="fab fa-android"></i> 5. Android 模拟器 Root：为什么需要、如何开启与判断</h5>
+            <div class="alert alert-warning" role="note">
+              <strong>只在自己拥有的测试模拟器上操作：</strong>不要在生产设备或他人设备上执行 <code>adb root</code>，
+              也不要通过修改系统镜像永久关闭设备安全机制。Root 会降低设备隔离，实验后应及时恢复测试环境。
+            </div>
+
+            <p><strong>5.1 为什么要 Root？</strong></p>
+            <p>
+              frida-server 需要在设备上管理和注入目标进程。Root 可以让它在更多进程和目录上工作，
+              并减少部分权限、SELinux 限制带来的干扰，因此很多 Android 动态分析场景推荐使用 Root 测试机。
+              但 Root 并非所有 Frida 场景的必选项：Frida Gadget 或受支持的非 Root 模式也可以作为替代。
+            </p>
+
+            <p><strong>5.2 先确认模拟器是否支持 adb root</strong></p>
+            <p>不是所有 Android Studio 模拟器都支持 Root。先确认设备在线，并查看镜像的构建类型和调试属性：</p>
+            <pre><code>adb devices
+adb shell getprop ro.build.type
+adb shell getprop ro.debuggable</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb devices</code></td>
+                    <td>确认模拟器已连接、在线并完成 ADB 调试授权。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell getprop ro.build.type</code></td>
+                    <td>查看镜像构建类型。通常 <code>eng</code> 或 <code>userdebug</code> 更可能支持 <code>adb root</code>，<code>user</code> 生产构建通常会拒绝。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell getprop ro.debuggable</code></td>
+                    <td>查看是否为可调试构建；<code>1</code> 有助于判断支持 <code>adb root</code>，但不能证明当前 shell 已是 root。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              如果构建类型是 <code>user</code>，或执行后出现 <code>adbd cannot run as root in production builds</code>，
+              应更换受支持的 userdebug/eng 测试镜像，而不是反复重试或修改生产系统。
+            </p>
+
+            <p><strong>5.3 开启 Root 并验证是否真正生效</strong></p>
+            <p>在支持的测试镜像上执行以下命令：</p>
+            <pre><code>adb root
+adb wait-for-device
+adb shell id</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb root</code></td>
+                    <td>请求 adbd 以 root 身份重新启动；仅在支持的开发类镜像上有效，提示本身不等于验证成功。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb wait-for-device</code></td>
+                    <td>等待 adbd 重启后重新连接，避免在设备尚未就绪时执行下一条命令。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell id</code></td>
+                    <td>检查当前 shell 的真实用户 ID；看到 <code>uid=0(root)</code> 才代表当前 shell 已是 root。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              如果 <code>adb shell id</code> 输出 <code>uid=2000(shell)</code> 或其他非 0 UID，说明当前仍不是 root；
+              请检查 <code>adb root</code> 的提示、镜像构建类型和 adbd 状态。
+            </p>
+
+            <p><strong>5.4 adb root 与 su 是两回事</strong></p>
+            <p>
+              <code>adb root</code> 是让 adbd 以 root 身份运行，<code>su</code> 是设备上提供的提权命令。
+              部分镜像只有 adb root 能力，没有 <code>su</code>；因此可以可选地检查：
+            </p>
+            <pre><code>adb shell su -c id</code></pre>
+            <p class="small text-muted">
+              <strong>说明：</strong>如果输出 <code>uid=0(root)</code>，说明 <code>su</code> 可用且当前命令为 root；
+              如果提示 <code>su: not found</code>，不一定代表 <code>adb root</code> 失败，应以 <code>adb shell id</code> 的结果为准。
+            </p>
+
+            <p><strong>5.5 快速判断表</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 18rem;">现象</th><th>结论与处理</th></tr></thead>
+                <tbody>
+                  <tr><td><code>adb shell id</code> 显示 <code>uid=0(root)</code></td><td>当前 shell 已是 root，可以继续部署 frida-server。</td></tr>
+                  <tr><td><code>ro.build.type=user</code> 或生产构建错误</td><td>当前镜像通常不支持 <code>adb root</code>，换用受支持的测试镜像。</td></tr>
+                  <tr><td><code>su: not found</code></td><td>设备可能没有 su；先用 <code>adb shell id</code> 判断 adb root 是否生效。</td></tr>
+                  <tr><td>已是 root 但 Frida 仍报 Permission denied</td><td>继续检查 SELinux、server 架构、文件权限和设备策略，不要跳过安全机制。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h5><i class="fab fa-android"></i> 6. Android：安装并启动 frida-server</h5>
+            <ol>
+              <li>确认 CPU 架构，下载与 <code>frida --version</code> 相同版本的
+                <code>frida-server-VERSION-android-ARCH</code> 压缩包，解压后得到服务端二进制。</li>
+              <li>将下面命令中的 <code>VERSION</code> 换成实际版本号，<code>arm64</code> 换成设备架构，然后推送到设备：</li>
+            </ol>
+            <pre><code>adb push frida-server-VERSION-android-arm64 /data/local/tmp/frida-server
+adb shell chmod 755 /data/local/tmp/frida-server
+adb shell "/data/local/tmp/frida-server &amp;"</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb push frida-server-VERSION-android-arm64 /data/local/tmp/frida-server</code></td>
+                    <td>把与 Frida CLI 版本和设备架构匹配的 server 传到设备的临时目录。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell chmod 755 /data/local/tmp/frida-server</code></td>
+                    <td>赋予 server 文件读取和执行权限，使其可以被启动。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell "/data/local/tmp/frida-server &amp;"</code></td>
+                    <td>在设备后台启动 frida-server，供电脑上的 Frida CLI 连接。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              如果 <code>adbd</code> 不是 root 用户，且测试机已 Root，可改用 root 启动；不要在生产设备上执行 <code>adb root</code>：
+            </p>
+            <pre><code>adb shell "su -c /data/local/tmp/frida-server -D"</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb shell "su -c /data/local/tmp/frida-server -D"</code></td>
+                    <td>以 root 身份在后台启动 frida-server；<code>su -c</code> 用 root 执行命令，<code>-D</code> 表示以守护进程模式运行，仅限已授权的测试设备。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>启动后分别在设备和电脑上验证：</p>
+            <pre><code>adb shell "ps -A | grep frida-server"
+frida -U ps</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb shell "ps -A | grep frida-server"</code></td>
+                    <td>在设备上检查 frida-server 进程是否仍在运行。</td>
+                  </tr>
+                  <tr>
+                    <td><code>frida -U ps</code></td>
+                    <td>通过 USB 连接设备，列出 Frida 能看到的进程，确认 CLI 已能连接设备。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              看到进程且 <code>frida -U ps</code> 能列出目标 App 后，才能继续加载 Hook。
+              如果出现 <code>Permission denied</code>，优先检查 Root、SELinux 和服务端架构，而不是不断重装 App。
+            </p>
+
+            <h5><i class="fab fa-apple"></i> 7. iOS：frida-server 与 Gadget 的选择</h5>
+            <p>
+              <strong>frida-server 需要越狱测试机。</strong>最简单的方式是在 Cydia 中添加官方源
+              <code>https://build.frida.re</code>，然后安装 Frida 软件包；也可以从 Releases 下载与本机 Frida 版本、
+              iOS 架构匹配的 <code>frida_VERSION_iphoneos-ARCH.deb</code>，通过 SSH/SCP 传到设备后用 <code>dpkg -i</code> 安装。
+            </p>
+            <pre><code># 在越狱测试机的 SSH 会话中检查安装结果
+ps aux | grep frida-server
+launchctl list | grep -i frida</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>ps aux | grep frida-server</code></td>
+                    <td>在越狱测试机上检查 frida-server 进程是否正在运行。</td>
+                  </tr>
+                  <tr>
+                    <td><code>launchctl list | grep -i frida</code></td>
+                    <td>检查 launchd 是否已加载与 Frida 相关的 LaunchDaemon。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              软件包安装后通常会提供 LaunchDaemon；具体 plist 路径以系统中的实际文件和软件包说明为准。
+              如果不希望越狱，应改用 <strong>Frida Gadget</strong> 将运行时嵌入测试 App，而不是尝试在未越狱设备上强行安装 server。
+            </p>
+            <p>USB 连接后，可以用与 Android 相同的方式启动目标 App 并加载脚本：</p>
+            <pre><code>frida -U -f com.example.app -l urlsession_log.js --no-pause</code></pre>
+            <p class="small text-muted">
+              <strong>说明：</strong>通过 USB 启动 <code>com.example.app</code>，并加载 URLSession Hook；<code>--no-pause</code> 表示不停在 App 初始画面，直接继续运行。
+            </p>
+            <p class="text-muted small">
+              Wi-Fi 模式需要服务端已经按官方文档配置为可访问的监听地址；仅在隔离测试网络中使用
+              <code>frida -H DEVICE_IP ...</code>，测试结束及时停止服务。
+            </p>
+
+            <h5><i class="fas fa-vial"></i> 8. 实践案例一：Android OkHttp 请求观测</h5>
+            <p>
+              下面的脚本 hook OkHttp 的 <code>RealCall.execute()</code> 和 <code>enqueue()</code>，
+              在请求真正发送前记录 Method 和 URL，在同步请求返回后记录状态码。保存为 <code>okhttp_log.js</code>：
+            </p>
+            <pre><code>Java.perform(function () {
+    var RealCall = Java.use('okhttp3.RealCall');
+
+    function logRequest(call, action) {
+        var request = call.request();
+        console.log('[OkHttp] ' + action + ' ' +
+            request.method() + ' ' + request.url());
+    }
+
+    var execute = RealCall.execute;
+    RealCall.execute.implementation = function () {
+        logRequest(this, 'execute');
+        var response = execute.call(this);
+        console.log('[OkHttp] response code=' + response.code());
+        return response;
+    };
+
+    var enqueue = RealCall.enqueue;
+    RealCall.enqueue.implementation = function (callback) {
+        logRequest(this, 'enqueue');
+        return enqueue.call(this, callback);
+    };
+});</code></pre>
+            <pre><code>frida -U -f com.example.app -l okhttp_log.js --no-pause
+# App 已经在运行时，也可以直接附加：
+frida -U com.example.app -l okhttp_log.js</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>frida -U -f com.example.app -l okhttp_log.js --no-pause</code></td>
+                    <td>通过 USB 启动目标 App，并加载 OkHttp Hook；<code>--no-pause</code> 让 App 直接继续运行。</td>
+                  </tr>
+                  <tr>
+                    <td><code>frida -U com.example.app -l okhttp_log.js</code></td>
+                    <td>直接附加到已经运行的目标 App，并加载相同的 OkHttp Hook。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              触发登录或列表请求后，Frida 控制台应出现请求 URL 和响应状态码。注意：<code>RealCall</code> 是 OkHttp 内部实现，
+              不同版本可能需要调整 Hook 点；不要为了凑日志而记录 <code>Authorization</code>、<code>Cookie</code> 或真实密码。
+              需要响应 Body 时，应结合测试代理在授权环境中抓取，或编写专门的响应体 Hook。
+            </p>
+
+            <h5><i class="fas fa-vial"></i> 9. 实践案例二：iOS URLSession 请求观测</h5>
+            <p>
+              iOS 上可以 hook <code>NSURLSession</code> 的 <code>dataTaskWithRequest:</code>，记录请求 URL。
+              保存为 <code>urlsession_log.js</code>：
+            </p>
+            <pre><code>if (ObjC.available) {
+    var sessionClass = ObjC.classes.NSURLSession;
+    var method = sessionClass['- dataTaskWithRequest:'];
+
+    Interceptor.attach(method.implementation, {
+        onEnter: function (args) {
+            var request = new ObjC.Object(args[2]);
+            var url = request.URL();
+            if (url) {
+                console.log('[URLSession] ' + url.absoluteString().toString());
+            }
+        }
+    });
+}</code></pre>
+            <pre><code>frida -U -f com.example.app -l urlsession_log.js --no-pause</code></pre>
+            <p class="small text-muted">
+              <strong>说明：</strong>通过 USB 启动目标 App 并加载 URLSession Hook，之后触发网络请求即可在控制台看到请求 URL。
+            </p>
+            <p>
+              此例只记录 URL，不打印 Header 或 Body。Swift 业务代码最终可能仍经过 Objective-C 的 URLSession，
+              但不同 iOS 版本的内部调用可能变化；如果 Hook 不触发，先用代理确认请求是否发出，再调整方法签名。
+            </p>
+
+            <h5><i class="fas fa-sync-alt"></i> 10. 实践案例三：把 Frida 日志与代理/pcap 关联</h5>
+            <ol>
+              <li>按照本报告 Install 标签页配置 Charles/Burp/mitmproxy，并安装仅用于测试的 CA；同时启动 frida-server 和 Hook。</li>
+              <li>在 Wireshark 或 <code>tcpdump</code> 中记录 DNS/TCP/TLS（需要 Root 或相应抓包权限），记录相同时间点。</li>
+              <li>触发一个固定测试请求，分别记录：Frida 的 URL/状态码、代理的请求与响应、pcap 的 DNS 和 TLS 过程。</li>
+            </ol>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th>观察结果</th><th>常见解释与下一步</th></tr></thead>
+                <tbody>
+                  <tr><td>Frida 有 URL，代理没有请求</td><td>App 可能没有走配置的代理、使用了其他网络栈或 VPN；检查代理设置和网络路径。</td></tr>
+                  <tr><td>代理有请求，Frida 没有日志</td><td>可能 Hook 了错误的进程、HTTP 库或方法；检查 App 进程和 OkHttp/URLSession 版本。</td></tr>
+                  <tr><td>两者都有请求，但代理报 TLS 错误</td><td>检查测试 CA 是否被信任以及 Certificate Pinning；不要直接在生产包上关闭校验。</td></tr>
+                  <tr><td>pcap 有 DNS/TCP，但没有应用层内容</td><td>可能是 HTTPS 加密、代理未转发或抓包位置不对；继续看 TLS 握手和代理日志。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h5><i class="fas fa-stethoscope"></i> 11. 常见故障速查</h5>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <tbody>
+                  <tr><th style="width: 18rem;">frida -U ps 为空</th><td>检查 USB、ADB 授权、frida-server 进程和 27042 端口；换用与设备匹配的 server。</td></tr>
+                  <tr><th>版本不兼容</th><td>统一执行 <code>frida --version</code>，重新安装相同版本的 CLI 和 server。</td></tr>
+                  <tr><th>Permission denied / 无法启动</th><td>检查 Root/SELinux、文件执行权限和设备策略；不要跳过设备安全机制。</td></tr>
+                  <tr><th>找不到进程或 Hook 不触发</th><td>核对包名、App 是否真正在运行，以及 HTTP 库和 Hook 点是否匹配。</td></tr>
+                  <tr><th>未越狱 iOS 设备</th><td>frida-server 不适用；改用 Gadget 或使用受支持的自动化动态分析环境。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h5><i class="fas fa-list-ol"></i> 12. frida-server 的限制与失败场景</h5>
+            <p>
+              frida-server 配合 frida CLI 只能辅助<strong>应用层 Hook</strong>，不能保证抓到所有接口数据，
+              也不能直接替代网络抓包。常见限制如下：
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 20rem;">限制</th><th>可能导致的问题</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Frida CLI 与 server 版本、CPU 架构不匹配</td>
+                    <td>server 无法启动、连接失败或脚本加载异常。</td>
+                  </tr>
+                  <tr>
+                    <td>Root、SELinux、ADB 权限不足</td>
+                    <td>出现 <code>Permission denied</code>，无法注入目标进程。</td>
+                  </tr>
+                  <tr>
+                    <td>非 Root Android 或非越狱 iOS</td>
+                    <td>frida-server 适用范围受限，可能无法附加目标 App；可考虑 Gadget 或受支持的非 Root 模式。</td>
+                  </tr>
+                  <tr>
+                    <td>目标进程不存在、包名错误或 App 使用多进程</td>
+                    <td>附加到错误的进程，看不到业务请求；需要确认并附加正确的进程。</td>
+                  </tr>
+                  <tr>
+                    <td>Hook 点与 HTTP 库版本不匹配</td>
+                    <td>脚本能加载但没有日志；OkHttp、URLSession 等内部实现可能随版本变化。</td>
+                  </tr>
+                  <tr>
+                    <td>加固、反调试、反 Frida、Play Integrity</td>
+                    <td>注入被阻止、脚本被检测或目标 App 闪退。</td>
+                  </tr>
+                  <tr>
+                    <td>原生代码、WebView、Flutter 或自定义网络栈</td>
+                    <td>当前 JavaScript Hook 没有覆盖这些请求，需要针对具体实现编写 Hook。</td>
+                  </tr>
+                  <tr>
+                    <td>应用层自定义加密</td>
+                    <td>日志可能只有密文；需要在加密前或解密后 Hook，而不是只 hook 网络 API。</td>
+                  </tr>
+                  <tr>
+                    <td>TLS Certificate Pinning</td>
+                    <td>代理可能抓不到 HTTPS 明文；Frida 在正确的应用层 Hook 点仍可能看到请求，不能仅凭代理失败判断 Frida 失败。</td>
+                  </tr>
+                  <tr>
+                    <td>脚本自身错误或响应 Hook 不完整</td>
+                    <td>可能只看到请求、看不到响应 Body，或完全没有输出；先检查 CLI 错误日志。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="alert alert-light border" role="note">
+              <strong>区分两种“抓包”：</strong>Frida 抓不到 pcap 不等于抓不到 API 数据。
+              即使 Frida 日志正常，Wireshark 也可能只看到 TLS 加密后的网络包；这是工具层次的差异，不一定代表抓取失败。
+            </div>
+            <p>
+              <strong>排查顺序：</strong>先确认设备连接和 server 进程，再确认目标 App 进程，
+              然后检查 HTTP 库和 Hook 点、查看 frida CLI 错误日志，最后用代理或 pcap 对照网络层结果。
+            </p>
+
+            <div class="alert alert-secondary mb-0" role="note">
+              <strong>收尾：</strong>实验结束停止 Hook 和 frida-server，断开 Wi-Fi 代理，并从测试设备移除测试 CA。
+              导出日志前脱敏 Token、Cookie 和个人数据。官方参考：
+              <a href="https://frida.re/docs/android/" target="_blank" rel="noopener noreferrer">Android <i class="fas fa-external-link-alt"></i></a>、
+              <a href="https://frida.re/docs/ios/" target="_blank" rel="noopener noreferrer">iOS <i class="fas fa-external-link-alt"></i></a>、
+              <a href="https://frida.re/docs/gadget/" target="_blank" rel="noopener noreferrer">Gadget <i class="fas fa-external-link-alt"></i></a>。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+#frida-pane .frida-tab-root { padding-top: 0.35rem; }
+#frida-pane .frida-card h5 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.65rem;
+  font-size: 1.05rem;
+}
+#frida-pane .frida-card h5:first-of-type { margin-top: 1rem; }
+#frida-pane .frida-scan-meta {
+  color: #6c757d;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+#frida-pane .frida-flow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid #e3e7ee;
+  border-radius: 0.3rem;
+  background: #f4f6f9;
+  font-size: 0.9rem;
+}
+#frida-pane .frida-flow span {
+  padding: 0.3rem 0.5rem;
+  background: #fff;
+  border: 1px solid #d9e0e8;
+  border-radius: 0.25rem;
+}
+#frida-pane .frida-flow b { color: #6c757d; }
+#frida-pane .frida-card pre {
+  display: block;
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+  color: #24292f;
+  background: #f4f6f9;
+  border: 1px solid #e3e7ee;
+  border-radius: 0.3rem;
+  font: 12px/1.5 ui-monospace, Menlo, Monaco, Consolas, monospace;
+  white-space: pre;
+}
+#frida-pane .frida-card pre code {
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  white-space: inherit;
+}
+#frida-pane .frida-table th,
+#frida-pane .frida-table td {
+  vertical-align: top;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+#frida-pane .frida-table tbody th {
+  width: 18rem;
+  color: #5a6270;
+  font-weight: 400;
+}
+body.dark-mode #frida-pane .frida-flow,
+body.dark-mode #frida-pane .frida-card pre {
+  color: #e8eaed;
+  background: #2a2f3a;
+  border-color: #3d4450;
+}
+body.dark-mode #frida-pane .frida-flow span {
+  color: #e8eaed;
+  background: #343a46;
+  border-color: #4b5563;
+}
+body.dark-mode #frida-pane .frida-scan-meta,
+body.dark-mode #frida-pane .frida-table tbody th {
+  color: #adb5bd;
+}
+</style>

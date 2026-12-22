@@ -50,6 +50,23 @@ from mobsf.MobSF.views.authentication import (
 logger = logging.getLogger(__name__)
 logging.getLogger('xhtml2pdf').setLevel(logging.ERROR)
 ctype = 'application/json; charset=utf-8'
+PDF_LOG_EXCEPTION_MAX_CHARS = 2000
+
+
+def get_pdf_logs(logs):
+    """Return scan logs with bounded exception text for PDF rendering."""
+    if not isinstance(logs, list):
+        return []
+    pdf_logs = []
+    for log in logs:
+        if not isinstance(log, dict):
+            continue
+        item = dict(log)
+        exception = item.get('exception')
+        if exception:
+            item['exception'] = str(exception)[:PDF_LOG_EXCEPTION_MAX_CHARS]
+        pdf_logs.append(item)
+    return pdf_logs
 
 
 def get_pdf_resource_policy():
@@ -145,7 +162,9 @@ def pdf(request, checksum, api=False, jsonres=False):
             if api and jsonres:
                 return {'report_dat': context}
             else:
-                html = template.render(context)
+                pdf_context = dict(context)
+                pdf_context['logs'] = get_pdf_logs(context.get('logs'))
+                html = template.render(pdf_context)
                 pdf_dat = render_html_to_pdf(html)
                 if api:
                     return {'pdf_dat': pdf_dat}

@@ -7,7 +7,7 @@ PY312 := /opt/homebrew/bin/python3.12
 VENV := $(CURDIR)/mobsf/.venv
 PYRIGHT_CFG := mobsf/pyrightconfig.json
 
-.PHONY: help init build up down restart logs status scan antispy check clean venv venv-clean
+.PHONY: help init build up down restart logs status android-emulators android-emulator-start android-install-apk scan antispy check clean venv venv-clean
 
 help: ## 显示帮助
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS=":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -36,6 +36,20 @@ logs: ## 查看日志
 
 status: ## 查看容器状态
 	$(COMPOSE) ps
+
+android-emulators: ## 列出本机 Android 模拟器
+	emulator -list-avds
+
+android-emulator-start: ## 启动指定 Android 模拟器: make android-emulator-start NAME=Pixel_10_Pro
+	@#adb devices
+	@#adb -s emulator-5554 emu kill
+	@emulator -avd "Pixel_10a"
+
+# 安装到当前 adb 默认设备
+## 安装指定 APK 到模拟器: make android-install-apk APK=path/to/app.apk
+android-install-apk:
+	@test -n "$(APK)" || (echo "用法: make android-install-apk APK=path/to/app.apk" && exit 1)
+	@adb install -r "$(APK)"
 
 # make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arko_mobile-1.0.0-11.aab ARGS=--rescan
 # make scan FILE=/Users/keesh/workspace/arko_app/arko_mobile/output/arkomobile-unsigned.ipa ARGS=--rescan

@@ -4,6 +4,7 @@
     scores: { pane: 'scores-pane', tab: 'scores-tab', hash: '' },
     install: { pane: 'install-pane', tab: 'install-tab', hash: '#install' },
     signing: { pane: 'signing-pane', tab: 'signing-tab', hash: '#signing' },
+    frida: { pane: 'frida-pane', tab: 'frida-tab', hash: '#frida' },
     antispy: { pane: 'antispy-pane', tab: 'antispy-tab', hash: '#antispy' }
   };
 
@@ -38,6 +39,10 @@
     e.preventDefault();
     showPane('signing');
   });
+  $('#frida-tab').on('click', function (e) {
+    e.preventDefault();
+    showPane('frida');
+  });
   $('#antispy-tab').on('click', function (e) {
     e.preventDefault();
     showPane('antispy');
@@ -52,6 +57,8 @@
     showPane('install');
   } else if (location.hash === '#signing') {
     showPane('signing');
+  } else if (location.hash === '#frida') {
+    showPane('frida');
   } else if (location.hash === '#antispy') {
     showPane('antispy');
   }
