@@ -407,6 +407,9 @@
 <div id="frida-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="frida-tab">
   {% include "static_analysis/includes/frida_server_tab.html" %}
 </div>
+<div id="emulator-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="emulator-tab">
+  {% include "static_analysis/includes/emulator_tab.html" with platform="android" %}
+</div>
 {% if anti_spy %}
 <div id="antispy-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="antispy-tab">
   {% include "static_analysis/includes/anti_spy_tab.html" %}

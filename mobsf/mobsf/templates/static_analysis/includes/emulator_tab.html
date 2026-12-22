@@ -1,0 +1,436 @@
+{# 模拟器使用命令手册。Expects: platform = "android" | "ios" #}
+<div class="emulator-tab-root">
+  <div class="container-fluid">
+    <div class="row">
+      <div class="col-lg-12">
+        <div class="card emulator-card">
+          <div class="card-body">
+            <h4 class="mb-3">
+              {% if platform == 'ios' %}
+              <i class="fab fa-apple"></i> iOS 模拟器命令手册
+              {% else %}
+              <i class="fab fa-android"></i> Android 模拟器命令手册
+              {% endif %}
+            </h4>
+
+            <style>
+              .emulator-tab-root { padding-top: 0.35rem; }
+              .emulator-card h5 {
+                margin-top: 1.6rem;
+                margin-bottom: .7rem;
+                font-size: 1.05rem;
+                font-weight: 600;
+                color: #1d2330;
+                padding-bottom: .4rem;
+                border-bottom: 2px solid #e3e7ee;
+              }
+              .emulator-card h5:first-of-type { margin-top: 0; }
+              .emulator-card h5 i { color: #6c8ebf; margin-right: .4rem; }
+              .emulator-card .cmd-group {
+                background: #fff;
+                border: 1px solid #e3e7ee;
+                border-radius: .45rem;
+                padding: .85rem 1.1rem;
+                margin-bottom: .9rem;
+                box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+              }
+              .emulator-card .cmd-group h6 {
+                font-size: .9rem;
+                font-weight: 600;
+                color: #1d2330;
+                margin-bottom: .35rem;
+                display: flex;
+                align-items: center;
+              }
+              .emulator-card .cmd-group h6::before {
+                content: "";
+                display: inline-block;
+                width: 3px;
+                height: .95em;
+                background: #6c8ebf;
+                border-radius: 2px;
+                margin-right: .5rem;
+              }
+              .emulator-card pre {
+                display: block;
+                background: #f4f6f9;
+                color: #1d2330;
+                border-radius: .3rem;
+                padding: .65rem .9rem;
+                font: 12px/1.6 ui-monospace, Menlo, Monaco, Consolas, monospace;
+                white-space: pre-wrap;
+                word-break: break-all;
+                margin: .5rem 0 0 0;
+              }
+              .emulator-card pre:last-child { margin-bottom: 0; }
+              .emulator-card .cmd-desc { font-size: .85rem; color: #6c757d; margin: .25rem 0 .4rem 0; }
+              .emulator-card code.inline {
+                background: #eef1f5;
+                color: #b03a2e;
+                padding: .1rem .4rem;
+                border-radius: .25rem;
+                font-size: .85em;
+              }
+              body.dark-mode .emulator-card h5 { color: #e8eaed; border-bottom-color: #3d4450; }
+              body.dark-mode .emulator-card h5 i { color: #8fa8cc; }
+              body.dark-mode .emulator-card .cmd-group {
+                background: #2a2f3a;
+                border-color: #3d4450;
+                box-shadow: none;
+              }
+              body.dark-mode .emulator-card .cmd-group h6 { color: #e8eaed; }
+              body.dark-mode .emulator-card .cmd-group h6::before { background: #8fa8cc; }
+              body.dark-mode .emulator-card pre { background: #1e2430; color: #e8eaed; }
+              body.dark-mode .emulator-card .cmd-desc { color: #9aa4b2; }
+              body.dark-mode .emulator-card code.inline { background: #3d4450; color: #f0a898; }
+            </style>
+
+            {% if platform == 'ios' %}
+            {# ============ iOS Simulator ============ #}
+            <p class="text-muted">使用 <code class="inline">xcrun simctl</code> 管理 iOS Simulator，无需打开 Xcode 即可通过命令行安装、启动和调试 App。</p>
+
+            <h5><i class="fas fa-list"></i> 查看可用模拟器</h5>
+            <div class="cmd-group">
+              <h6>列出所有设备类型和运行时</h6>
+              <p class="cmd-desc">查看支持的设备型号和 iOS 版本</p>
+              <pre>xcrun simctl list devicetypes
+xcrun simctl list runtimes</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>列出所有模拟器</h6>
+              <p class="cmd-desc">查看已创建的模拟器及状态</p>
+              <pre>xcrun simctl list devices</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>只列出可用的模拟器</h6>
+              <pre>xcrun simctl list devices available</pre>
+            </div>
+
+            <h5><i class="fas fa-plus-circle"></i> 创建模拟器</h5>
+            <div class="cmd-group">
+              <h6>创建新模拟器</h6>
+              <p class="cmd-desc">使用设备类型和运行时创建模拟器</p>
+              <pre># 查看设备类型 ID（如 iPhone 15）
+xcrun simctl list devicetypes
+
+# 查看运行时 ID（如 iOS 17.0）
+xcrun simctl list runtimes
+
+# 创建模拟器
+xcrun simctl create "iPhone 15 Test" "iPhone 15" "iOS 17.0"</pre>
+            </div>
+
+            <h5><i class="fas fa-play"></i> 启动与关闭模拟器</h5>
+            <div class="cmd-group">
+              <h6>通过 UDID 启动</h6>
+              <p class="cmd-desc">先用 list devices 获取 UDID</p>
+              <pre>xcrun simctl boot &lt;UDID&gt;
+open -a Simulator</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>通过名称启动</h6>
+              <pre>xcrun simctl boot "iPhone 15 Test"</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>关闭模拟器</h6>
+              <pre>xcrun simctl shutdown &lt;UDID&gt;</pre>
+            </div>
+
+            <h5><i class="fas fa-download"></i> 安装 App</h5>
+            <div class="cmd-group">
+              <h6>安装 IPA 到模拟器</h6>
+              <p class="cmd-desc">将 IPA 安装到指定的模拟器</p>
+              <pre>xcrun simctl install &lt;UDID&gt; "path/to/YourApp.ipa"</pre>
+              <p class="cmd-desc" style="margin-top:.5rem;">示例：</p>
+              <pre>xcrun simctl list devices | grep "iPhone 15 Test"
+# 得到 UDID 后：
+xcrun simctl install 12345678-1234-1234-1234-123456789012 "MyApp.ipa"</pre>
+            </div>
+
+            <h5><i class="fas fa-mobile-alt"></i> 启动 App</h5>
+            <div class="cmd-group">
+              <h6>通过 Bundle ID 启动</h6>
+              <pre>xcrun simctl launch &lt;UDID&gt; com.example.myapp</pre>
+            </div>
+
+            <h5><i class="fas fa-trash"></i> 卸载与删除</h5>
+            <div class="cmd-group">
+              <h6>卸载 App</h6>
+              <pre>xcrun simctl uninstall &lt;UDID&gt; com.example.myapp</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>删除模拟器</h6>
+              <pre>xcrun simctl delete &lt;UDID&gt;</pre>
+            </div>
+
+            <h5><i class="fas fa-camera"></i> 截图与录屏</h5>
+            <div class="cmd-group">
+              <h6>截取屏幕</h6>
+              <pre>xcrun simctl io &lt;UDID&gt; screenshot screen.png</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>录制屏幕</h6>
+              <pre># 开始录制
+xcrun simctl io &lt;UDID&gt; recordVideo test.mp4
+
+# 按 Ctrl+C 停止录制</pre>
+            </div>
+
+            <h5><i class="fas fa-photo-video"></i> 导入媒体文件</h5>
+            <div class="cmd-group">
+              <h6>向模拟器照片图库添加图片/视频</h6>
+              <p class="cmd-desc">添加后可在模拟器「照片」App 中访问，用于测试拍照/相册上传功能</p>
+              <pre># 添加单个文件到当前booted模拟器
+xcrun simctl addmedia booted "/path/to/image.png"
+
+# 批量添加（使用通配符）
+xcrun simctl addmedia booted "/path/to/images/**/*.{png,jpg}"</pre>
+            </div>
+
+            {% else %}
+            {# ============ Android Emulator ============ #}
+            <p class="text-muted">使用 Android SDK Command-line Tools 管理 AVD（Android Virtual Device）和模拟器。</p>
+
+            <h5><i class="fas fa-list"></i> 查看 Available AVD</h5>
+            <div class="cmd-group">
+              <h6>列出系统镜像</h6>
+              <p class="cmd-desc">查看可下载的系统镜像</p>
+              <pre>sdkmanager --list | grep "system-images"</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>列出已创建的 AVD</h6>
+              <pre>avdmanager list avd</pre>
+            </div>
+
+            <h5><i class="fas fa-plus-circle"></i> 创建 AVD</h5>
+            <div class="cmd-group">
+              <h6>交互式创建</h6>
+              <p class="cmd-desc">按提示选择系统镜像、设备类型等</p>
+              <pre>avdmanager create avd -n "MyTestDevice" -k "system-images;android-34;google_apis;x86_64" -d "pixel_6"</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>使用命令行参数创建</h6>
+              <pre># -n: AVD 名称
+# -k: 系统镜像 ID
+# -d: 设备类型（可选）
+avdmanager create avd -n "Pixel7_API34" -k "system-images;android-34;google_apis;x86_64" -d "pixel_7" --force</pre>
+            </div>
+
+            <h5><i class="fas fa-play"></i> 启动模拟器</h5>
+            <div class="cmd-group">
+              <h6>列出已安装的 emulator 系统镜像</h6>
+              <pre>emulator -list-avds</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>启动 AVD</h6>
+              <pre># 后台启动
+emulator -avd MyTestDevice -no-window -no-audio -no-boot-anim
+
+# 带 GUI 启动
+emulator -avd MyTestDevice</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>指定 GPU 和内存启动</h6>
+              <pre>emulator -avd MyTestDevice -gpu host -memory 4096</pre>
+            </div>
+
+            <h5><i class="fas fa-download"></i> 安装 APK</h5>
+            <div class="cmd-group">
+              <h6>通过 ADB 安装</h6>
+              <p class="cmd-desc">确保模拟器已启动，然后使用 adb 安装</p>
+              <pre># 查看连接的设备
+adb devices
+
+# 安装 APK（-r 表示覆盖安装）
+adb install -r "app-release.apk"
+
+# 安装 AAB 生成的 universal APK
+bundletool build-apks --bundle="app.aab" --output=app.apks --mode=universal
+unzip -p app.apks universal.apk > universal.apk
+adb install -r universal.apk</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>安装选项</h6>
+              <pre># -d 允许降级安装
+adb install -d "app-release.apk"
+
+# -g 安装时默认授予所有运行时权限
+adb install -g "app-release.apk"
+
+# 组合使用
+adb install -r -d -g "app-release.apk"</pre>
+            </div>
+
+            <h5><i class="fas fa-list"></i> 查看已安装的包</h5>
+            <div class="cmd-group">
+              <h6>pm list packages 参数详解</h6>
+              <pre># 列出所有包名
+adb shell pm list packages
+
+# 列出包名和安装路径
+adb shell pm list packages -f
+
+# 列出已禁用的包名
+adb shell pm list packages -d
+
+# 列出已启用的包名
+adb shell pm list packages -e
+
+# 列出系统应用包名
+adb shell pm list packages -s
+
+# 列出第三方应用包名
+adb shell pm list packages -3</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>按关键词过滤</h6>
+              <pre># 查找包含关键词的包
+adb shell pm list packages | grep "关键词"
+
+# 列出第三方包并高亮显示
+adb shell pm list packages -3 | grep labs --color</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>批量卸载匹配的包</h6>
+              <pre># 先打印将要执行的命令（不执行）
+adb shell pm list packages -3 | grep labs | awk -F':' '{print "adb uninstall " $2}'
+
+# 执行批量卸载
+adb shell pm list packages -3 | grep labs | awk -F':' '{cmd="adb uninstall " $2; print cmd; system(cmd)}'</pre>
+            </div>
+
+            <h5><i class="fas fa-rocket"></i> 启动 App</h5>
+            <div class="cmd-group">
+              <h6>通过包名启动 Main Activity</h6>
+              <pre>adb shell am start -n com.example.myapp/.MainActivity</pre>
+              <p class="cmd-desc" style="margin-top:.5rem;">或通过 MONKEY 命令随机启动：</p>
+              <pre>adb shell monkey -p com.example.myapp -c android.intent.category.LAUNCHER 1</pre>
+            </div>
+
+            <h5><i class="fas fa-log"></i> 查看日志</h5>
+            <div class="cmd-group">
+              <h6>实时查看 Logcat</h6>
+              <pre># 查看所有日志
+adb logcat
+
+# 带时间戳格式
+adb shell logcat -v time
+
+# 只看某个 App 的日志
+adb logcat | grep com.example.myapp
+
+# 清空日志后实时查看
+adb logcat -c && adb logcat</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>日志输出到文件</h6>
+              <pre># 通过 shell 重定向（在设备上）
+adb shell logcat -v time > /sdcard/Download/logcat.txt
+
+# 直接保存到电脑本地
+adb logcat -v time > ./logcat.txt</pre>
+            </div>
+
+            <h5><i class="fas fa-info-circle"></i> 设备信息</h5>
+            <div class="cmd-group">
+              <h6>系统属性</h6>
+              <pre># 设备型号
+adb shell getprop ro.product.model
+
+# Android 系统版本
+adb shell getprop ro.build.version.release
+
+# 完整属性列表
+adb shell getprop</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>硬件信息</h6>
+              <pre># 屏幕分辨率
+adb shell wm size
+
+# 存储信息
+adb shell df
+
+# 内存信息
+adb shell cat /proc/meminfo</pre>
+            </div>
+
+            <h5><i class="fas fa-trash"></i> 卸载 App</h5>
+            <div class="cmd-group">
+              <h6>通过包名卸载</h6>
+              <pre>adb uninstall com.example.myapp
+
+# 保留数据卸载
+adb uninstall -k com.example.myapp</pre>
+            </div>
+
+            <h5><i class="fas fa-file-export"></i> 拉取设备上的 APK</h5>
+            <div class="cmd-group">
+              <h6>获取 App 安装路径</h6>
+              <pre># 获取 APK 在设备上的路径
+adb shell pm path com.example.myapp</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>拉取 Split APK（Android App Bundle 分包）</h6>
+              <p class="cmd-desc">先用 pm path 获取路径，再逐个拉取 base.apk 和 split_config.*.apk</p>
+              <pre># 示例：Telegram 的 split APK
+adb pull "/data/app/~~XXX==/org.telegram.messenger-YYY==/base.apk" ./telegram-apks/
+adb pull "/data/app/~~XXX==/org.telegram.messenger-YYY==/split_config.arm64_v8a.apk" ./telegram-apks/
+adb pull "/data/app/~~XXX==/org.telegram.messenger-YYY==/split_config.xxhdpi.apk" ./telegram-apks/
+
+# 打包成 .apks（本质是 zip）
+cd telegram-apks/ && zip -r ../telegram.apks *.apk</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>使用 getapk 自动拉取（推荐）</h6>
+              <pre># 安装 getapk
+pipx install getapk
+
+# 自动拉取并合并所有 split APK
+getapk com.example.app -o ./apps</pre>
+            </div>
+
+            <h5><i class="fas fa-camera"></i> 截图</h5>
+            <div class="cmd-group">
+              <h6>截取模拟器屏幕</h6>
+              <pre>adb exec-out screencap -p > screen.png</pre>
+            </div>
+
+            <h5><i class="fas fa-file-import"></i> 推拉文件</h5>
+            <div class="cmd-group">
+              <h6>推送文件到模拟器</h6>
+              <pre>adb push local_file.txt /sdcard/Download/</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>从模拟器拉取文件</h6>
+              <pre>adb pull /sdcard/Download/app_log.txt ./</pre>
+            </div>
+
+            <h5><i class="fas fa-tools"></i> 常用 ADBShell 命令</h5>
+            <div class="cmd-group">
+              <h6>查看应用信息</h6>
+              <pre># 查看已安装的包
+adb shell pm list packages | grep myapp
+
+# 查看应用路径
+adb shell pm path com.example.myapp
+
+# 查看进程
+adb shell ps | grep myapp</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>文件管理</h6>
+              <pre># 列出目录
+adb shell ls /sdcard/Download/
+
+# 查看文件内容
+adb shell cat /sdcard/Download/config.txt</pre>
+            </div>
+            {% endif %}
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
