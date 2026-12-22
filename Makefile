@@ -37,14 +37,6 @@ logs: ## 查看日志
 status: ## 查看容器状态
 	$(COMPOSE) ps
 
-android-emulators: ## 列出本机 Android 模拟器
-	emulator -list-avds
-
-android-emulator-start: ## 启动指定 Android 模拟器: make android-emulator-start NAME=Pixel_10_Pro
-	@#adb devices
-	@#adb -s emulator-5554 emu kill
-	@emulator -avd "Pixel_10a"
-
 # 安装到当前 adb 默认设备
 ## 安装指定 APK 到模拟器: make android-install-apk APK=path/to/app.apk
 android-install-apk:

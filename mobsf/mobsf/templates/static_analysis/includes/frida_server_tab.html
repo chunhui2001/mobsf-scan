@@ -539,6 +539,161 @@ frida -U com.example.app -l okhttp_log.js</code></pre>
               然后检查 HTTP 库和 Hook 点、查看 frida CLI 错误日志，最后用代理或 pcap 对照网络层结果。
             </p>
 
+            <h5><i class="fas fa-sitemap"></i> 13. 全场景移动端抓包解决方案</h5>
+            <div class="alert alert-warning" role="note">
+              <strong>范围与授权：</strong>下面覆盖常见的授权移动安全测试场景，不是绕过所有安全机制的方案。
+              只在自有设备、测试账号、测试 App 和明确授权的网络中使用；生产包、强加固包和私有协议应走静态分析或授权测试环境。
+            </div>
+
+            <p><strong>13.1 核心原则：按问题选择采集层，不依赖单一工具</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 18rem;">要回答的问题</th><th style="width: 22rem;">主力工具</th><th>可以证明什么</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>请求是否发出？DNS/TCP/TLS 是否正常？</td>
+                    <td>Wireshark / tcpdump，或路由器、虚拟机、模拟器镜像抓包</td>
+                    <td>网络路径和数据包；HTTPS 内容默认仍是密文。</td>
+                  </tr>
+                  <tr>
+                    <td>URL、状态码、Header 和响应 Body 是什么？</td>
+                    <td>Charles / Burp / mitmproxy，配合仅用于测试的 CA</td>
+                    <td>代理能看到的应用层内容；Pinning 或未信任 CA 可能导致失败。</td>
+                  </tr>
+                  <tr>
+                    <td>App 内部哪个 API 被调用，参数和返回值是什么？</td>
+                    <td>frida CLI + frida-server，或授权测试 App 的 Frida Gadget</td>
+                    <td>Hook 点处的应用层调用；不能保证所有流量都被覆盖。</td>
+                  </tr>
+                  <tr>
+                    <td>自定义加密前后的数据、多进程和原生行为</td>
+                    <td>授权测试构建 + 专用加密/native Hook + logcat/oslog</td>
+                    <td>加密前后的数据和进程行为；需要正确的 Hook 点和进程。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>13.2 场景选择矩阵</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">场景</th><th style="width: 27rem;">推荐组合</th><th>注意事项</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>HTTP 明文或未启用 Pinning 的 HTTPS</td>
+                    <td>代理抓包 + Wireshark 或 tcpdump</td>
+                    <td>通常不需要 Root；HTTPS 需要只用于测试的 CA。</td>
+                  </tr>
+                  <tr>
+                    <td>HTTPS 并启用 Certificate Pinning</td>
+                    <td>授权测试构建 + Frida API Hook，代理/pcap 作辅助</td>
+                    <td>不要在生产包上关闭校验；Frida 可能仍能看到应用层请求。</td>
+                  </tr>
+                  <tr>
+                    <td>非 Root Android / 非越狱 iOS</td>
+                    <td>代理优先；需要进程 Hook 时使用授权测试 App 的 Gadget</td>
+                    <td>frida-server 不是默认方案；Gadget 可能影响签名和完整性校验。</td>
+                  </tr>
+                  <tr>
+                    <td>已 Root Android / 已越狱 iOS 测试机</td>
+                    <td>frida-server + frida CLI + 代理 + pcap</td>
+                    <td>Root 仅解决部分权限问题，仍需匹配版本、架构和 Hook 点。</td>
+                  </tr>
+                  <tr>
+                    <td>React Native / Flutter / Hermes / WebView / 原生网络库</td>
+                    <td>先代理/pcap，再按实现 Hook JS bridge、原生 API 或使用测试构建</td>
+                    <td>OkHttp/URLSession Hook 可能不覆盖这些实现。</td>
+                  </tr>
+                  <tr>
+                    <td>多进程或应用层自定义加密</td>
+                    <td>附加正确进程 + 加密前/后 Hook + 授权测试构建</td>
+                    <td>只 hook 网络 API 可能只能看到密文。</td>
+                  </tr>
+                  <tr>
+                    <td>企业 VPN、无法配置代理或无法 Root</td>
+                    <td>路由器/虚拟机/模拟器 pcap，配合已批准的测试代理</td>
+                    <td>不要绕过公司网络或设备安全策略。</td>
+                  </tr>
+                  <tr>
+                    <td>HTTP/2、gRPC、WebSocket</td>
+                    <td>支持相应协议的代理 + SDK 层 Hook + pcap</td>
+                    <td>pcap 看到的是帧，不自动等于明文接口内容。</td>
+                  </tr>
+                  <tr>
+                    <td>生产环境或强加固 App</td>
+                    <td>静态分析或已授权的动态测试环境</td>
+                    <td>不提供绕过加固、完整性校验或生产设备安全机制的方法。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>13.3 标准采集流程</strong></p>
+            <div class="frida-flow mb-3" aria-label="Mobile capture workflow">
+              <span>明确授权范围</span><b>-&gt;</b><span>选择采集层</span><b>-&gt;</b>
+              <span>部署工具</span><b>-&gt;</b><span>触发固定请求</span><b>-&gt;</b>
+              <span>交叉验证</span><b>-&gt;</b><span>脱敏并清理</span>
+            </div>
+            <ol>
+              <li>界定测试 App、包名、域名、测试账号、设备和时间范围，并制作模拟器快照。</li>
+              <li>根据第 13.1 节选择主采集层；不要为了“全抓”而同时盲目开启所有工具。</li>
+              <li>部署代理/CA、Frida 或 Gadget、pcap，并记录 Frida 版本、设备架构和 Hook 脚本版本。</li>
+              <li>触发一个可识别的固定测试请求，记录时间、进程、URL 和测试数据。</li>
+              <li>用 Frida、代理、pcap 和 App 日志交叉验证，不仅凭单一日志下结论。</li>
+              <li>导出前脱敏 Token、Cookie 和个人数据，随后停止 Hook/server、断开代理并移除测试 CA。</li>
+            </ol>
+
+            <p><strong>13.4 Android / iOS 落地路径</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 20rem;">环境</th><th style="width: 28rem;">推荐路径</th><th>备注</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Android 非 Root</td>
+                    <td>代理 + 测试 CA；需要进程 Hook 时使用授权测试 App 的 Gadget</td>
+                    <td>具体安装和 Hook 命令见第 4、6、8 章。</td>
+                  </tr>
+                  <tr>
+                    <td>Android 已 Root 模拟器</td>
+                    <td>先完成第 5 章的 Root 验证，再部署 frida-server，最后配合代理/pcap</td>
+                    <td>先确认 <code>uid=0(root)</code>，再处理 Frida 权限问题。</td>
+                  </tr>
+                  <tr>
+                    <td>iOS 非越狱</td>
+                    <td>代理 + 测试 CA；仅在授权测试 App 中使用 Gadget</td>
+                    <td>不尝试在未越狱设备上强行安装 frida-server。</td>
+                  </tr>
+                  <tr>
+                    <td>iOS 已越狱</td>
+                    <td>frida-server + frida CLI + URLSession Hook，并与代理/pcap 对照</td>
+                    <td>注意 LaunchDaemon、USB 连接和版本匹配。</td>
+                  </tr>
+                  <tr>
+                    <td>远程 / Corellium 等托管环境</td>
+                    <td>使用 MobSF 支持的动态分析环境和网络捕获能力</td>
+                    <td>不要把 Frida 端口直接暴露到不受信任网络。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>13.5 四种视角如何互相印证</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 16rem;">数据源</th><th style="width: 25rem;">能证明什么</th><th>不能单独证明什么</th></tr></thead>
+                <tbody>
+                  <tr><td>Frida 日志</td><td>Hook 点处的 API 调用、参数和返回值</td><td>请求一定到达服务器，或所有网络流量都被覆盖。</td></tr>
+                  <tr><td>代理日志</td><td>经过代理的 HTTP/HTTPS 请求和响应</td><td>未走代理的流量，或未解密的 TLS 内容。</td></tr>
+                  <tr><td>pcap</td><td>DNS、TCP、TLS 握手和网络连通性</td><td>HTTPS 明文内容，除非另有合法的解密环境。</td></tr>
+                  <tr><td>App logcat / oslog</td><td>进程、崩溃、网络错误和运行时行为</td><td>完整接口内容；日志也可能包含敏感数据。</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              具体部署命令见前文第 4–10 章；遇到失败时优先按照第 12 章的限制清单排查，
+              再回到这一章的场景矩阵选择其他采集层，而不是不断重试同一个 Hook。
+            </p>
+
             <div class="alert alert-secondary mb-0" role="note">
               <strong>收尾：</strong>实验结束停止 Hook 和 frida-server，断开 Wi-Fi 代理，并从测试设备移除测试 CA。
               导出日志前脱敏 Token、Cookie 和个人数据。官方参考：
