@@ -205,6 +205,140 @@
               <li>测试结束后移除测试证书、Hook 脚本和设备模块，恢复原始网络配置。</li>
             </ol>
 
+            <h5>8. Frida AI Skills / MCP 工具集</h5>
+            <p>
+              Frida 本身没有内置 AI 功能。社区围绕它构建了 MCP Server 和 Agent Skill：
+              MCP 负责把 Frida 能力暴露为标准化工具，Skill 负责把分析流程、决策树和脚本组织给 AI Agent。
+              可用于 Claude、Cursor、Claude Code、Codex 等支持相应协议或集成的工具；
+              具体兼容性以各项目 README 为准。
+            </p>
+            <div class="mobile-capture-flow mb-3" aria-label="Frida MCP 调用链">
+              <span>MCP Client / AI Agent</span><b>-&gt;</b><span>Frida MCP Server / Skill</span><b>-&gt;</b><span>Frida Client</span><b>-&gt;</b><span>frida-server</span><b>-&gt;</b><span>目标 App</span>
+            </div>
+            <p class="text-muted small">
+              frida-server 本身不是 MCP Server。MCP 只是 AI 调用 Frida 的方式，不会改变授权和安全边界。
+            </p>
+            <p>
+              对话中还明确的适用场景包括：已授权的移动应用安全测试与逆向分析，用 Frida 动态验证 MobSF 静态扫描发现的问题，
+              为 AI 编码助手提供进程 Hook、内存检查和日志采集能力，以及调试和插桩自己的 App。
+            </p>
+
+            <h6>8.1 通用能力与适用场景</h6>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered mobile-capture-table mb-0">
+                <thead><tr><th style="width: 16rem;">能力</th><th>对话及项目文档涉及的内容</th><th style="width: 22rem;">典型场景</th></tr></thead>
+                <tbody>
+                  <tr><td>设备与进程</td><td>列出设备/进程，attach、spawn、resume、kill；USB 或远程设备管理。</td><td>确认目标 App、启动进程和自动化测试入口。</td></tr>
+                  <tr><td>脚本与 REPL</td><td>执行/加载 JavaScript 或 TypeScript，交互式 REPL，部分项目支持热重载。</td><td>反复调试 Hook 脚本和动态插桩。</td></tr>
+                  <tr><td>Hook 与追踪</td><td>Java、Objective-C、Native 函数 Hook，模块/符号枚举，调用追踪和 console.log 采集。</td><td>观察关键 API、参数、返回值和调用路径。</td></tr>
+                  <tr><td>内存分析</td><td>读取/写入/转储内存，Java Heap 检查，内存中的密钥结构识别。</td><td>在授权测试中分析运行时状态和敏感数据。</td></tr>
+                  <tr><td>网络与 TLS</td><td>请求/响应观察，friTap 提取 TLS 密钥、明文或合成 pcap。</td><td>结合代理、Wireshark 和应用层日志交叉验证。</td></tr>
+                  <tr><td>静动态结合</td><td>APK 拉取、Manifest/read resources、jadx/apktool 反编译，模块和导出函数分析。</td><td>把静态扫描线索映射到运行时调用。</td></tr>
+                  <tr><td>UI 自动化</td><td>截图、元素读取、tap、swipe、type，驱动 coverage 探索。</td><td>让 AI 驱动 App 到达特定代码路径。</td></tr>
+                  <tr><td>嵌入式虚拟机</td><td>Lua、IL2CPP、V8、JVM、Chakra 等检测，VMProtect 分析及相关 Hook。</td><td>游戏或自研运行时的专项逆向，仅限授权环境。</td></tr>
+                  <tr><td>日志与资源</td><td>Frida 版本、进程/设备列表、配置信息、错误和异常输出。</td><td>沉淀可复现的分析证据。</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h6>8.2 基础 MCP Server 实现</h6>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered mobile-capture-table mb-0">
+                <thead><tr><th style="width: 18rem;">项目</th><th>类型与环境</th><th>对话及 README 涉及的能力</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><a href="https://github.com/dnakov/frida-mcp" target="_blank" rel="noopener noreferrer">dnakov/frida-mcp</a></td>
+                    <td>Python、MCP stdio、官方 MCP Python SDK，可接 Claude Desktop。</td>
+                    <td>进程管理（list/attach/spawn/resume/kill）、USB/远程设备、交互式 JavaScript REPL、脚本注入及进度/错误处理、函数 Hook/拦截、console.log 采集，以及 Frida 版本、进程和设备列表 Resources。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://github.com/yfe404/frida-mcp" target="_blank" rel="noopener noreferrer">yfe404/frida-mcp</a></td>
+                    <td>TypeScript、Frida 17；README 约 62 tools / 15 resources。</td>
+                    <td>attach/execute 脚本、Native/Java Hook、SSL Pinning 和 Root 检测绕过、内存读写、Java Heap、大型捕获导出、APK 拉取与 jadx 反编译、Frida 17 API 文档搜索。还包括 ensure_frida_server、spawn_and_instrument、Recipe Library、静态分析桥和 companion <a href="https://github.com/yfe404/frida-mcp-skills" target="_blank" rel="noopener noreferrer">frida-mcp-skills</a>。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://pypi.org/project/frida-mcp-re/" target="_blank" rel="noopener noreferrer">frida-mcp-re</a></td>
+                    <td>Python MCP 实现；对话中提到 official MCP Python SDK，当前 PyPI page 依赖为 mcp。</td>
+                    <td>内存与 Hook、Java/Android Bridge 专项 Hook、嵌入式 VM/游戏引擎及自定义脚本分析，包括 Lua、IL2CPP、V8、JVM、Chakra 和 VMProtect 相关能力；对话中还提到 Claude Desktop 集成。对话中曾出现 111+、76+ 等不同工具数量描述，应以当前版本 README/Release 为准。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://github.com/haochen4748/frida-mcp" target="_blank" rel="noopener noreferrer">haochen4748/frida-mcp</a></td>
+                    <td>Python 3.10+、FastMCP，可接 Claude Code / Claude Desktop。</td>
+                    <td>进程列表/附加、函数 Hook、内存读取和 任意 JavaScript 的 run_script。README 提醒权限、目标进程崩溃和任意脚本执行风险。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://github.com/Nihility-Protoss/frida-mcp" target="_blank" rel="noopener noreferrer">Nihility-Protoss/frida-mcp</a></td>
+                    <td>移动端和桌面端动态分析，支持 Claude、Gemini 等 MCP 客户端。</td>
+                    <td>自定义 frida-server 路径、名称和端口，灵活配置与远程访问；版本/配置 Resources 及 Android 脚本能力。远程访问仅应在可信测试网络中使用。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://github.com/zhizhuodemao/frida-mcp" target="_blank" rel="noopener noreferrer">zhizhuodemao/frida-mcp</a></td>
+                    <td>中文 Android 动态分析实现，Python 3.8+，README 标注 Root 设备。</td>
+                    <td>自定义 frida 路径、名称和端口，自动管理 frida-server/设备连接；Gson 序列化、console.log 重定向和 AI 交互优化。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              对话中还出现 <code>frida-mcp-server</code> 名称，它更像对实现的泛称；不要将其默认视为一个已核实的独立仓库。
+            </p>
+
+            <h6>8.3 移动端、全流程与 Agent Skill</h6>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered mobile-capture-table mb-0">
+                <thead><tr><th style="width: 18rem;">项目</th><th>类型与环境</th><th>对话及 README 涉及的能力</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><a href="https://github.com/monkeywave/frida-mobile-mcp" target="_blank" rel="noopener noreferrer">monkeywave/frida-mobile-mcp</a></td>
+                    <td>Node.js 22.12+、Frida 17、Android/iOS；README 说明提供 71 tools。</td>
+                    <td>高层设备/会话/脚本管理、explore_app、Java/ObjC/Native Hook、调用追踪、coverage、UI 自动化、find_secrets_in_memory、crypto 分析、SSL Pinning 绕过、friTap 的 capture_tls（TLS 密钥和明文）、预置脚本和脚本校验；底层还包括 spawn/attach、模块/符号枚举、地址解析、控制流分析和内存 dump。可选 UI 自动化通过 mobile-mcp，TLS 能力可选 friTap。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://github.com/0x15k/frida-code-mode" target="_blank" rel="noopener noreferrer">0x15k/frida-code-mode</a></td>
+                    <td>TypeScript、Frida 17、frida-compile，Android/iOS。</td>
+                    <td>attributed telemetry、live RPC、same-PID hot reload 与回滚，Java/ObjC/Swift bridges；MCP 工具包括 use_frida、call_export、drain_session、close_session，还提供 CLI/REPL、Python SDK 和 USB/TCP/SSH/iproxy 传输。可接 Claude Code、Cursor 等 MCP 客户端，适合反复调试 TypeScript 脚本。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://github.com/FlyPhantomFly/android-re-mcp" target="_blank" rel="noopener noreferrer">FlyPhantomFly/android-re-mcp</a></td>
+                    <td>Python MCP Server；当前 README 说明为 114+ tools，数量以版本为准。</td>
+                    <td>整合 adb、Frida、mitmproxy、proxypin、apktool、jadx、dexfile-cli，覆盖反编译、Hook、流量追踪、smali/dex 修改、校验/合并、资源读取、Native 修改、签名和重装，以及设备/UI/网络/静态/字节码/Frida 会话能力。对话中描述的“脱壳 -&gt; Hook -&gt; 抓流量 -&gt; 重打包”全流程即此类工具的典型组合。</td>
+                  </tr>
+                  <tr>
+                    <td><a href="https://github.com/index-login/MobileRE-Skill" target="_blank" rel="noopener noreferrer">index-login/MobileRE-Skill</a></td>
+                    <td>面向 AI Agent（Kilo）的完整逆向 Skill 系统，不只是 MCP 封装。</td>
+                    <td>README 说明 31 个 Frida 模块（monitors 19 + bypass 12）、26 个独立工具，覆盖静态/动态分析、一键脱壳、反检测、Native 逆向、内存 DEX dump，并通过 jadx-mcp/Ghidra MCP 恢复符号和结构。对话中提到的反检测 Pipeline 思路为：定位检测 SO -&gt; 处理 init_array -&gt; 保活 -&gt; 处理闪退函数；还提到可用于处理 Frida attach 后闪退的问题，仅应在授权环境使用。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h6>8.4 按需求选择</h6>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered mobile-capture-table mb-0">
+                <thead><tr><th style="width: 24rem;">需求</th><th>对话推荐</th></tr></thead>
+                <tbody>
+                  <tr><td>抓 TLS 明文、处理 SSL Pinning、内存找密钥</td><td>frida-mobile-mcp</td></tr>
+                  <tr><td>写 TypeScript 脚本、热重载调试</td><td>frida-code-mode</td></tr>
+                  <tr><td>Android 全流程（脱壳 + Hook + 抓流量 + 重打包）</td><td>android-re-mcp</td></tr>
+                  <tr><td>反检测绕过、自动化逆向工作流</td><td>MobileRE-Skill</td></tr>
+                  <tr><td>基础进程管理、脚本和 Hook</td><td>dnakov/frida-mcp 或 haochen4748/frida-mcp</td></tr>
+                  <tr><td>Frida 17 的大而全能力与静动态桥</td><td>yfe404/frida-mcp</td></tr>
+                  <tr><td>自定义 frida-server 路径/端口或远程访问</td><td>Nihility-Protoss/frida-mcp、zhizhuodemao/frida-mcp</td></tr>
+                  <tr><td>游戏、嵌入式 VM 或 VMProtect 专项分析</td><td>frida-mcp-re</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h6>8.5 使用前检查与边界</h6>
+            <ol>
+              <li>需要本地可用的 Frida 环境，通常要求 frida-server 已在模拟器或测试设备上运行；MCP 只负责让 AI 调用 Frida 命令和脚本。</li>
+              <li>Client、Server、项目依赖和 CPU 架构需匹配，Frida 17 项目可能有独立版本要求，以各项目 README 为准。</li>
+              <li>Root、越狱、Gadget 或 elevated privileges 可能是部分项目的前置条件；Hook、内存写入和任意脚本执行都可能改变 App 行为或导致崩溃。</li>
+              <li>只在自己拥有或明确授权的设备、App 和测试账号上使用。SSL Pinning/Root 绕过、内存密钥搜索等能力属于双用途操作，不要用于未授权设备、生产环境或真实用户数据。</li>
+              <li>工具数量和兼容性会随版本变化。对话中的数量是搜索时的参考，不应把搜索摘要当作固定事实，部署前以项目 README 和 Release Notes 为准。</li>
+              <li>最初对话还说明：当前会话未连接 Frida MCP connector，因此不能直接操作设备；这是会话环境限制，不是 Frida 或 MCP 项目本身的限制。</li>
+            </ol>
+
             <h5>参考资料</h5>
             <ul class="mb-0">
               <li>用户提供的共享对话：<a href="https://chat.deepseek.com/share/ssg2nawuu21kmoba9g" target="_blank" rel="noopener noreferrer">DeepSeek Share <span class="mobile-capture-external">外部链接</span></a>（AI 生成，仅供参考）</li>
