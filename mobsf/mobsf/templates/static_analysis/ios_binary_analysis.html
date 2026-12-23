@@ -325,6 +325,9 @@
 <div id="frida-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="frida-tab">
   {% include "static_analysis/includes/frida_server_tab.html" %}
 </div>
+<div id="capture-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="capture-tab">
+  {% include "static_analysis/includes/mobile_capture_tab.html" with platform="ios" %}
+</div>
 <div id="emulator-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="emulator-tab">
   {% include "static_analysis/includes/emulator_tab.html" with platform="ios" %}
 </div>

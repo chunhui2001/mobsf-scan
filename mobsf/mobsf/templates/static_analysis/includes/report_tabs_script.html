@@ -5,6 +5,7 @@
     install: { pane: 'install-pane', tab: 'install-tab', hash: '#install' },
     signing: { pane: 'signing-pane', tab: 'signing-tab', hash: '#signing' },
     frida: { pane: 'frida-pane', tab: 'frida-tab', hash: '#frida' },
+    capture: { pane: 'capture-pane', tab: 'capture-tab', hash: '#capture' },
     emulator: { pane: 'emulator-pane', tab: 'emulator-tab', hash: '#emulator' },
     antispy: { pane: 'antispy-pane', tab: 'antispy-tab', hash: '#antispy' }
   };
@@ -44,6 +45,10 @@
     e.preventDefault();
     showPane('frida');
   });
+  $('#capture-tab').on('click', function (e) {
+    e.preventDefault();
+    showPane('capture');
+  });
   $('#emulator-tab').on('click', function (e) {
     e.preventDefault();
     showPane('emulator');
@@ -64,6 +69,8 @@
     showPane('signing');
   } else if (location.hash === '#frida') {
     showPane('frida');
+  } else if (location.hash === '#capture') {
+    showPane('capture');
   } else if (location.hash === '#emulator') {
     showPane('emulator');
   } else if (location.hash === '#antispy') {
