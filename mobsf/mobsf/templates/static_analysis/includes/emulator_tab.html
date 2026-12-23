@@ -219,7 +219,14 @@ avdmanager create avd -n "Pixel7_API34" -k "system-images;android-34;google_apis
             <h5><i class="fas fa-play"></i> 启动模拟器</h5>
             <div class="cmd-group">
               <h6>列出已安装的 emulator 系统镜像</h6>
-              <pre>emulator -list-avds</pre>
+              <pre>emulator -list-avds
+Pixel_10_Pro
+Pixel_10a
+Pixel_7_Pro
+Pixel_8a
+Pixel_9_Pro
+Pixel_9a
+</pre>
             </div>
             <div class="cmd-group">
               <h6>启动 AVD</h6>
@@ -227,7 +234,11 @@ avdmanager create avd -n "Pixel7_API34" -k "system-images;android-34;google_apis
 emulator -avd MyTestDevice -no-window -no-audio -no-boot-anim
 
 # 带 GUI 启动
-emulator -avd MyTestDevice</pre>
+emulator -avd MyTestDevice
+
+
+emulator -avd "Pixel_10a"
+</pre>
             </div>
             <div class="cmd-group">
               <h6>指定 GPU 和内存启动</h6>

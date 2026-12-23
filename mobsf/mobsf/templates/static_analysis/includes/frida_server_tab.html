@@ -174,7 +174,306 @@ adb shell getprop ro.product.cpu.abilist</code></pre>
               但 Root 并非所有 Frida 场景的必选项：Frida Gadget 或受支持的非 Root 模式也可以作为替代。
             </p>
 
-            <p><strong>5.2 先确认模拟器是否支持 adb root</strong></p>
+            <p><strong>5.2 在 Android Studio 中创建支持 Root 的 AVD</strong></p>
+            <p>
+              Android Studio 默认提供的系统镜像多为 <code>user</code> 版本，不支持 <code>adb root</code>。
+              要创建支持 Root 的 AVD，需要使用 <code>userdebug</code> 或 <code>eng</code> 镜像。以下是两种方式：
+            </p>
+            <p><strong>方式一：通过 SDK Manager 添加自定义镜像源</strong></p>
+            <ol>
+              <li><strong>编译 AOSP 源码生成镜像</strong>（以 x86_64 为例）：</li>
+            </ol>
+            <pre><code>source ./build/envsetup.sh
+lunch sdk_phone_x86_64-userdebug   # 或 eng
+make -j$(nproc)</code></pre>
+            <ol start="2">
+              <li><strong>生成 SDK 仓库文件：</strong></li>
+            </ol>
+            <pre><code>make sdk_repo
+# 产物在 out/host/linux-x86/sdk/sdk_phone_x86_64/ 目录下
+# 包含 sdk-repo-linux-system-images-userdebug.xx.zip 和 repo-sys-img.xml</code></pre>
+            <ol start="3">
+              <li><strong>在 Android Studio 中添加自定义更新站点：</strong>
+                打开 <strong>SDK Manager</strong> → <strong>SDK Update Sites</strong> 标签页 → 点击 <strong>+</strong>，
+                指向生成的 <code>repo-sys-img.xml</code> 的本地路径或 URL，例如 <code>file:///path/to/repo-sys-img.xml</code>。
+              </li>
+              <li><strong>下载并创建 AVD：</strong>
+                回到 <strong>SDK Manager</strong> → <strong>SDK Platforms</strong> 或 <strong>System Images</strong> 标签页，
+                应能看到自定义的镜像（如 <code>sdk_phone_x86_64-userdebug</code>）。下载后在 <strong>AVD Manager</strong> 中创建 AVD 时即可选择。
+              </li>
+            </ol>
+            <p><strong>方式二：命令行方式</strong></p>
+            <pre><code># 安装 userdebug 系统镜像
+sdkmanager --install "system-images;android-33;sdk_phone_x86_64-userdebug;x86_64"
+
+# 创建 AVD
+avdmanager create avd -n my_userdebug_avd -k "system-images;android-33;sdk_phone_x86_64-userdebug;x86_64"</code></pre>
+            <p><strong>三种镜像类型对比</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 12rem;">类型</th><th style="width: 18rem;">Root / adb root</th><th style="width: 14rem;">debug 功能</th><th>适用场景</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>user</code></td>
+                    <td>不支持</td>
+                    <td>受限</td>
+                    <td>生产环境、正式发布</td>
+                  </tr>
+                  <tr>
+                    <td><code>userdebug</code></td>
+                    <td>支持 <code>adb root</code></td>
+                    <td>部分开放</td>
+                    <td>日常调试、Frida 测试</td>
+                  </tr>
+                  <tr>
+                    <td><code>eng</code></td>
+                    <td>完全开放</td>
+                    <td>完整</td>
+                    <td>系统级开发、深度调试</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>5.3 在 macOS Ubuntu 虚拟机中编译 AOSP</strong></p>
+            <div class="alert alert-warning" role="note">
+              <strong>注意：</strong>Google 自 2021 年 6 月起已不再官方支持在 macOS 上直接编译 AOSP（Intel 和 Apple Silicon 均不支持）。
+              需在 macOS 上运行 Linux 虚拟机（如 Ubuntu）来编译。编译过程非常耗时耗空间，仅在确实需要自定义镜像时使用。
+            </div>
+
+            <p class="text-muted small">
+              <strong>AOSP 是什么：</strong>AOSP = Android Open Source Project（Android 开源项目），
+              是 Google 维护的 Android 系统源代码，即纯净版 Android（无厂商定制）的源码。
+              源码托管在 <code>android.googlesource.com</code>。编译 AOSP 就是从源码自己构建 Android 系统镜像。
+            </p>
+
+            <p><strong>5.3.1 前置检查：虚拟机资源要求</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 14rem;">资源</th><th style="width: 16rem;">要求</th><th>检查命令</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>磁盘空间</td>
+                    <td>200GB+ 可用空间</td>
+                    <td><code>df -h</code></td>
+                  </tr>
+                  <tr>
+                    <td>内存</td>
+                    <td>32GB+ 建议（16GB 可能失败）</td>
+                    <td><code>free -h</code></td>
+                  </tr>
+                  <tr>
+                    <td>CPU</td>
+                    <td>多核更好，编译速度取决于核心数</td>
+                    <td><code>nproc</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>5.3.2 选择 AOSP 源码版本</strong></p>
+            <p>下载 AOSP 源码前，先确定要编译哪个 Android 版本。以下是常见 Pixel 设备与 AOSP 源码版本的对照：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 12rem;">设备</th><th style="width: 12rem;">出厂系统</th><th style="width: 18rem;">出厂对应 AOSP</th><th style="width: 12rem;">当前系统</th><th>当前对应 AOSP</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Pixel 7 Pro</td>
+                    <td>Android 13</td>
+                    <td><code>android-13.0.0_r84</code></td>
+                    <td>Android 17</td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 8a</td>
+                    <td>Android 14</td>
+                    <td><code>android-14.0.0_r75</code></td>
+                    <td>Android 17</td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 9 Pro</td>
+                    <td>Android 14</td>
+                    <td><code>android-14.0.0_r75</code></td>
+                    <td>Android 17</td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 9a</td>
+                    <td>Android 15</td>
+                    <td><code>android-15.0.0_r36</code></td>
+                    <td>Android 17</td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 10a</td>
+                    <td>Android 16</td>
+                    <td><code>android-16.0.0_r4</code></td>
+                    <td>Android 17</td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 10 Pro</td>
+                    <td>Android 16</td>
+                    <td><code>android-16.0.0_r4</code></td>
+                    <td>Android 17</td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>使用 repo 下载对应版本的源码：</p>
+            <pre><code># 下载 Android 16 源码（出厂版本）
+repo init -u https://android.googlesource.com/platform/manifest -b android-16.0.0_r4
+
+# 或下载 Android 17 源码（当前版本）
+repo init -u https://android.googlesource.com/platform/manifest -b android-17.0.0_r2
+
+repo sync -j$(nproc)</code></pre>
+            <p class="text-muted small">
+              <strong>注意：</strong>Pixel 设备的特有代码在 <code>device/google/</code> 仓库下，需按设备代号查找。
+              如果只是为了 Frida 测试获得支持 Root 的模拟器镜像，选择通用目标（如 <code>aosp_cf_arm64_phone-userdebug</code> 或 <code>aosp_cf_x86_64_phone-userdebug</code>）即可，无需编译 Pixel 设备镜像。
+              架构选择见第 5.3.3 节。推荐使用较新版本（如 Android 16）的 userdebug 目标，兼容性更好。
+            </p>
+
+            <p><strong>5.3.3 选择编译目标架构</strong></p>
+            <p>AOSP 的编译目标格式为 <code>&lt;产品&gt;_&lt;架构&gt;_&lt;形态&gt;-&lt;构建类型&gt;</code>。架构选择取决于你的 <strong>Mac 架构</strong>和<strong>虚拟机架构</strong>：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">场景</th><th style="width: 20rem;">编译方案</th><th>lunch 目标</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Intel Mac + x86_64 虚拟机</td>
+                    <td>原生编译 x86_64</td>
+                    <td><code>aosp_cf_x86_64_phone-userdebug</code></td>
+                  </tr>
+                  <tr>
+                    <td>Apple Silicon Mac + arm64 虚拟机，模拟器支持 arm64 镜像</td>
+                    <td>原生编译 arm64（推荐，快）</td>
+                    <td><code>aosp_cf_arm64_phone-userdebug</code></td>
+                  </tr>
+                  <tr>
+                    <td>Apple Silicon Mac + arm64 虚拟机，模拟器不支持 arm64 镜像</td>
+                    <td>交叉编译 x86_64（慢，Rosetta 运行）</td>
+                    <td><code>aosp_cf_x86_64_phone-userdebug</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>先测试：Apple Silicon Mac 的模拟器是否支持 arm64 镜像</strong></p>
+            <ol>
+              <li><strong>下载官方 arm64 镜像：</strong></li>
+            </ol>
+            <pre><code>sdkmanager --install "system-images/android-35/google_apis/arm64-v8a"</code></pre>
+            <ol start="2">
+              <li><strong>在 Android Studio 中创建 AVD 并选择该镜像：</strong>
+                打开 <strong>Device Manager（设备管理器）</strong>（Tools → Device Manager），点击 <strong>+ Create Virtual Device</strong>，
+                任选硬件设备后在 <strong>System Image</strong> 标签页选择已下载的 <strong>Android 15 (API 35) Google APIs arm64-v8a</strong> 镜像，
+                点击 Next 并 Finish 创建。
+              </li>
+              <li><strong>启动 AVD 测试：</strong>点击刚创建的 AVD 旁的播放按钮（▶），观察能否正常启动。</li>
+            </ol>
+            <p class="text-muted small">
+              如果 AVD Manager 中看不到刚下载的镜像：打开 <strong>SDK Manager</strong>（Tools → SDK Manager），
+              勾选 <strong>Show Package Details</strong> 确认 <code>Google APIs arm64-v8a API 35</code> 已安装，然后重启 Android Studio。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">测试结果</th><th>编译方案</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>arm64 镜像能正常运行</td>
+                    <td>原生编译 <code>aosp_cf_arm64_phone-userdebug</code>，速度快，Frida 对 arm64 支持成熟。</td>
+                  </tr>
+                  <tr>
+                    <td>arm64 镜像无法运行</td>
+                    <td>交叉编译 <code>aosp_cf_x86_64_phone-userdebug</code>，生成的 x86_64 镜像在 Apple Silicon 上通过 Rosetta 运行。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>架构对比</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 12rem;">架构</th><th style="width: 24rem;">在 macOS 模拟器上的表现</th><th>Frida 支持</th><th>推荐度</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>x86_64</code></td>
+                    <td>成熟稳定，Apple Silicon 上经 Rosetta 运行</td>
+                    <td>完善</td>
+                    <td>推荐（模拟器不支持 arm64 时）</td>
+                  </tr>
+                  <tr>
+                    <td><code>arm64-v8a</code></td>
+                    <td>Apple Silicon 上原生运行（新版模拟器）</td>
+                    <td>完善</td>
+                    <td>推荐（模拟器支持 arm64 时）</td>
+                  </tr>
+                  <tr>
+                    <td><code>x86</code>（32位）</td>
+                    <td>老旧，不推荐</td>
+                    <td>有限</td>
+                    <td>不推荐</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>推荐的 <code>lunch</code> 命令（二选一）：</p>
+            <pre><code>source ./build/envsetup.sh
+# 方案一：模拟器支持 arm64 镜像时，原生编译 arm64
+lunch aosp_cf_arm64_phone-userdebug
+
+# 方案二：模拟器不支持 arm64 时，交叉编译 x86_64
+# lunch aosp_cf_x86_64_phone-userdebug</code></pre>
+
+            <p><strong>5.3.4 编译步骤</strong></p>
+            <ol>
+              <li><strong>安装编译依赖：</strong></li>
+            </ol>
+            <pre><code>sudo apt update &amp;&amp; sudo apt upgrade -y
+sudo apt install -y bc bison build-essential curl flex gperf imagemagick \
+  libncurses5-dev libsdl1.2-dev libxml2 libxml2-utils xsltproc zip git gnupg</code></pre>
+            <ol start="2">
+              <li><strong>安装 repo 工具：</strong></li>
+            </ol>
+            <pre><code>mkdir -p ~/bin &amp;&amp; export PATH="$HOME/bin:$PATH"
+curl https://storage.googleapis.com/git-repo-downloads/repo &gt; ~/bin/repo
+chmod a+x ~/bin/repo</code></pre>
+            <ol start="3">
+              <li><strong>下载 AOSP 源码（以 Android 14 为例）：</strong></li>
+            </ol>
+            <pre><code>mkdir ~/aosp &amp;&amp; cd ~/aosp
+repo init -u https://android.googlesource.com/platform/manifest -b android-14.0.0_r1
+repo sync -j$(nproc)</code></pre>
+            <ol start="4">
+              <li><strong>选择目标并编译：</strong>根据第 5.3.3 节的测试结果二选一：</li>
+            </ol>
+            <pre><code>source ./build/envsetup.sh
+# 方案一：模拟器支持 arm64 镜像（原生编译）
+lunch aosp_cf_arm64_phone-userdebug
+
+# 方案二：模拟器不支持 arm64（交叉编译 x86_64）
+# lunch aosp_cf_x86_64_phone-userdebug
+
+make -j$(nproc)    # 编译可能需要数小时</code></pre>
+            <ol start="5">
+              <li><strong>生成 SDK 仓库文件：</strong></li>
+            </ol>
+            <pre><code>make sdk_repo
+# arm64 主机产物在 out/host/linux-arm64/sdk/ 目录下
+# x86_64 主机产物在 out/host/linux-x86/sdk/ 目录下
+# 包含 repo-sys-img.xml</code></pre>
+
+            <p><strong>5.3.5 导入 macOS Android Studio</strong></p>
+            <ol>
+              <li>从虚拟机复制 <code>out/host/linux-arm64/sdk/</code>（arm64 主机）或 <code>out/host/linux-x86/sdk/</code>（x86_64 主机）目录下的 <code>repo-sys-img.xml</code> 及相关文件到 macOS（可通过共享文件夹或 SCP）。</li>
+              <li>在 macOS Android Studio 中打开 <strong>SDK Manager → SDK Update Sites</strong>，添加该 <code>repo-sys-img.xml</code> 的本地路径。</li>
+              <li>刷新后在 <strong>System Images</strong> 中下载你编译的 userdebug 镜像，然后创建 AVD。</li>
+            </ol>
+
+            <p><strong>5.4 先确认模拟器是否支持 adb root</strong></p>
             <p>不是所有 Android Studio 模拟器都支持 Root。先确认设备在线，并查看镜像的构建类型和调试属性：</p>
             <pre><code>adb devices
 adb shell getprop ro.build.type
@@ -204,7 +503,7 @@ adb shell getprop ro.debuggable</code></pre>
               应更换受支持的 userdebug/eng 测试镜像，而不是反复重试或修改生产系统。
             </p>
 
-            <p><strong>5.3 开启 Root 并验证是否真正生效</strong></p>
+            <p><strong>5.5 开启 Root 并验证是否真正生效</strong></p>
             <p>在支持的测试镜像上执行以下命令：</p>
             <pre><code>adb root
 adb wait-for-device
@@ -234,7 +533,7 @@ adb shell id</code></pre>
               请检查 <code>adb root</code> 的提示、镜像构建类型和 adbd 状态。
             </p>
 
-            <p><strong>5.4 adb root 与 su 是两回事</strong></p>
+            <p><strong>5.6 adb root 与 su 是两回事</strong></p>
             <p>
               <code>adb root</code> 是让 adbd 以 root 身份运行，<code>su</code> 是设备上提供的提权命令。
               部分镜像只有 adb root 能力，没有 <code>su</code>；因此可以可选地检查：
@@ -245,14 +544,194 @@ adb shell id</code></pre>
               如果提示 <code>su: not found</code>，不一定代表 <code>adb root</code> 失败，应以 <code>adb shell id</code> 的结果为准。
             </p>
 
-            <p><strong>5.5 快速判断表</strong></p>
+            <p><strong>5.7 常见模拟器 Root 方式对比</strong></p>
+            <p>不同模拟器支持的 Root 方式不同，选择前先确认模拟器类型和镜像版本：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 18rem;">模拟器类型</th><th style="width: 22rem;">Root 方式</th><th>注意事项</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Android Studio AVD（userdebug/eng 镜像）</td>
+                    <td><code>adb root</code> 直接提权</td>
+                    <td>创建 AVD 时选择 userdebug 或 eng 镜像，生产 user 镜像不支持 adb root。</td>
+                  </tr>
+                  <tr>
+                    <td>Android Studio AVD（user 镜像）</td>
+                    <td>重新下载 userdebug/eng 镜像，或修改 system.img</td>
+                    <td>user 镜像 adbd 默认不以 root 运行，需要更换镜像或修改系统镜像。</td>
+                  </tr>
+                  <tr>
+                    <td>Genymotion</td>
+                    <td>Genymotion 自带 Root 功能，或刷入 Root 镜像</td>
+                    <td>在虚拟机设置中启用 Root，或从 Genymotion 社区下载 Root 镜像。</td>
+                  </tr>
+                  <tr>
+                    <td>雷电模拟器 / MuMu模拟器 / 夜神模拟器</td>
+                    <td>模拟器内置 Root 开关，或使用第三方 Root 工具</td>
+                    <td>这些模拟器通常在设置中提供 Root 开关；部分版本需要配合 Magisk 使用。</td>
+                  </tr>
+                  <tr>
+                    <td>通用 Android x86 镜像</td>
+                    <td>修改 system.img 或使用 Magisk</td>
+                    <td>需要有 root 权限才能修改 system.img，或通过 Magisk 刷入 root。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>5.8 通过修改 system.img 实现 Root</strong></p>
+            <p>对于不支持 <code>adb root</code> 的 user 镜像，可以修改系统镜像文件 system.img 来获得 Root 权限。以下以 Linux/macOS 环境为例：</p>
+            <pre><code># 1. 拉取 system.img 到电脑
+adb pull /system/system.img ./system.img
+
+# 2. 解压 system.img（需要 symsquashfs 或 7zip）
+# 使用 7zip 解压:
+7z x system.img
+
+# 3. 修改 default.prop，将 ro.secure 和 ro.debuggable 改为 0 和 1
+# 编辑 ramdisk/default.prop:
+# ro.secure=0
+# ro.debuggable=1
+# ro.adb.secure=0
+
+# 4. 重新打包 ramdisk
+cd ramdisk
+find . | cpio -o --format=newc | gzip -9 &gt; ../ramdisk.img
+cd ..
+
+# 5. 重新打包 system.img
+# 使用 make_ext4fs 或类似工具重新打包
+make_ext4fs -s system.img.new system/
+
+# 6. 推回设备
+adb remount
+adb push system.img.new /system/system.img
+adb reboot</code></pre>
+            <div class="alert alert-warning" role="note">
+              <strong>风险提示：</strong>修改 system.img 会改变设备的安全引导链，可能导致设备无法启动、应用 signature 验证失败或 Play Integrity 检测失败。
+              只在测试模拟器上操作，并保留原始镜像备份。
+            </div>
+
+            <p><strong>5.9 使用 Magisk 获取 Root（通用方案）</strong></p>
+            <p>Magisk 是目前最主流的 Android Root 方案，支持模拟器和真实设备。对于支持 Magisk 的模拟器：</p>
+            <ol>
+              <li>下载 Magisk APK 和对应版本的 magisk.img</li>
+              <li>将 magisk.img 推送到模拟器：<code>adb push magisk.img /data/local/tmp/</code></li>
+              <li>在恢复模式或通过 Magisk Manager 刷入：<code>adb shell su -c "dd if=/data/local/tmp/magisk.img of=/dev/block/bootdevice by-name/boot"</code></li>
+              <li>重启模拟器，安装 Magisk Manager APK 完成 Root</li>
+            </ol>
+            <p class="text-muted small">
+              注意：不是所有模拟器都支持 Magisk。Android Studio 的 userdebug 镜像通常不需要 Magisk，直接 <code>adb root</code> 即可。
+              Magisk 更适合 user 镜像或需要系统级 Root 的场景。
+            </p>
+
+            <p><strong>5.10 Root 后验证与 frida-server 兼容性检查</strong></p>
+            <p>Root 成功后，除了 <code>adb shell id</code>，还需要确认 frida-server 能正常运行：</p>
+            <pre><code># 验证 root 权限
+adb shell id
+
+# 检查 SELinux 状态
+adb shell getenforce
+
+# 检查 /system 是否可写（frida-server 有时需要写入）
+adb shell mount | grep /system
+
+# 尝试以 root 身份运行命令
+adb shell su -c id</code></pre>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb shell getenforce</code></td>
+                    <td>检查 SELinux 状态。返回 <code>Permissive</code> 或 <code>Disabled</code> 更利于 Frida 注入；<code>Enforcing</code> 可能阻止 Frida。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell mount | grep /system</code></td><td>检查 /system 分区挂载状态。frida-server 通常安装在 /data/local/tmp，不依赖 /system 可写。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell su -c id</code></td><td>验证 su 提权是否可用。部分模拟器只有 adb root 没有 su，这通常不影响 frida-server 使用 adb root 启动。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>5.10.1 SELinux 配置：从 Enforcing 切换到 Permissive</strong></p>
+            <div class="alert alert-warning" role="note">
+              <strong>为什么需要调整 SELinux？</strong>
+              即使已获取 Root，SELinux 默认可能仍是 <code>Enforcing</code>（强制）模式，会限制 Root 用户的部分操作，
+              导致 Frida 无法注入目标进程（报 <code>Permission denied</code>）。
+              临时切换为 <code>Permissive</code> 模式可解除这些限制，仅限测试环境使用。
+            </div>
+            <p>执行以下命令临时切换 SELinux 模式：</p>
+            <pre><code># 临时禁用 SELinux 强制模式
+adb shell setenforce 0
+
+# 验证是否切换成功
+adb shell getenforce
+# 应输出: Permissive</code></pre>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb shell setenforce 0</code></td>
+                    <td>将 SELinux 从 Enforcing 切换为 Permissive 模式。Permissive 模式下只记录违规行为但不强制执行，Frida 等工具更容易注入。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell setenforce 1</code></td>
+                    <td>恢复 SELinux 为 Enforcing 强制模式（实验结束后建议执行）。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell getenforce</code></td>
+                    <td>查看当前 SELinux 状态：<code>Enforcing</code>、<code>Permissive</code> 或 <code>Disabled</code>。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="alert alert-info" role="note">
+              <strong>注意：</strong><code>setenforce 0</code> 只临时有效，模拟器或设备重启后恢复为 Enforcing。
+              如果需要永久禁用，可修改 <code>boot.img</code> 中的 <code>androidboot.selinux=permissive</code> 参数，但这会降低设备安全性，仅建议在隔离的测试模拟器上使用。
+            </div>
+
+            <p><strong>5.11 常见 Root 问题排查</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">问题现象</th><th>原因与解决</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adbd cannot run as root in production builds</code></td>
+                    <td>镜像是 user 版本。更换为 userdebug/eng 镜像，或修改 system.img 中的 <code>ro.secure=0</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb root</code> 后 <code>adb shell id</code> 仍显示 shell 用户</td>
+                    <td>adbd 重启失败。检查 <code>ro.debuggable</code> 是否为 1，尝试 <code>adb kill-server &amp;&amp; adb start-server</code> 后重试。</td>
+                  </tr>
+                  <tr>
+                    <td>Root 后 Frida 报 <code>Permission denied</code></td>
+                    <td>SELinux 仍为 Enforcing。执行 <code>adb shell setenforce 0</code> 临时关闭（仅测试环境）。</td>
+                  </tr>
+                  <tr>
+                    <td>模拟器重启后 Root 丢失</td>
+                    <td><code>adb root</code> 是临时提权，重启后失效。需要每次重启后重新执行 <code>adb root</code>，或刷入持久化 Root 镜像。</td>
+                  </tr>
+                  <tr>
+                    <td>部分 App 检测到 Root 无法运行</td>
+                    <td>App 的 Root 检测机制。测试时可使用 Magisk Hide 隐藏 Root，或使用未检测 Root 的测试版本 App。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>5.12 快速判断表</strong></p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
                 <thead><tr><th style="width: 18rem;">现象</th><th>结论与处理</th></tr></thead>
                 <tbody>
                   <tr><td><code>adb shell id</code> 显示 <code>uid=0(root)</code></td><td>当前 shell 已是 root，可以继续部署 frida-server。</td></tr>
-                  <tr><td><code>ro.build.type=user</code> 或生产构建错误</td><td>当前镜像通常不支持 <code>adb root</code>，换用受支持的测试镜像。</td></tr>
+                  <tr><td><code>ro.build.type=user</code> 或生产构建错误</td><td>当前镜像通常不支持 <code>adb root</code>，换用受支持的测试镜像，或修改 system.img。</td></tr>
                   <tr><td><code>su: not found</code></td><td>设备可能没有 su；先用 <code>adb shell id</code> 判断 adb root 是否生效。</td></tr>
+                  <tr><td><code>getenforce</code> 返回 <code>Enforcing</code></td><td>SELinux 限制可能影响 Frida。测试环境可临时执行 <code>setenforce 0</code>。</td></tr>
                   <tr><td>已是 root 但 Frida 仍报 Permission denied</td><td>继续检查 SELinux、server 架构、文件权限和设备策略，不要跳过安全机制。</td></tr>
                 </tbody>
               </table>
