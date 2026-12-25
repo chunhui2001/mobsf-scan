@@ -392,7 +392,7 @@ adb shell getprop ro.product.cpu.abilist</code></pre>
                   <tr>
                     <td>通用 Android x86 镜像</td>
                     <td>修改 system.img 或使用 Magisk</td>
-                    <td>需要有 root 权限才能修改 system.img，或通过 Magisk 刷入 root。详见第 9 节。</td>
+                    <td>需要有 root 权限才能修改 system.img，或通过 Magisk 刷入 root。见第 9.2 / 9.3 节。</td>
                   </tr>
                 </tbody>
               </table>
@@ -629,7 +629,7 @@ adb shell getenforce
                 <tbody>
                   <tr>
                     <td><code>adbd cannot run as root in production builds</code></td>
-                    <td>镜像是 user 版本。更换为 userdebug/eng 镜像，或按第 9 节修改 system.img 中的 <code>ro.secure=0</code>。</td>
+                    <td>镜像是 user 版本。更换为 userdebug/eng 镜像，或按第 9.3 节修改 system.img 中的 <code>ro.secure=0</code>。</td>
                   </tr>
                   <tr>
                     <td><code>adb root</code> 后 <code>adb shell id</code> 仍显示 shell 用户</td>
@@ -919,50 +919,103 @@ frida -U com.example.app -l okhttp_log.js</code></pre>
             <h5 id="frida-sec-advanced"><i class="fas fa-cogs"></i> 9. 进阶：没有现成 Root 环境时</h5>
             <p>
               只有在第 5 节确认当前镜像不支持 <code>adb root</code>，且确实需要 frida-server 时，才走这一节。
-              编译 AOSP 非常耗时耗空间，不是安装 Frida 的常规步骤。
+              先选最轻的路：能刷 Magisk 就不要改 <code>system.img</code>，能改现成镜像就不要编译 AOSP。
             </p>
 
-            <p><strong>9.1 编译 AOSP 镜像并导入 Android Studio</strong></p>
-            <p>
-              若 SDK Manager 没有现成的 userdebug 镜像，可以自行编译 AOSP，生成 SDK 仓库后再导入 Android Studio。
-              以下是流程概览（以 x86_64 为例）；macOS 上的具体编译环境见 9.2。
-            </p>
-            <ol>
-              <li><strong>编译 AOSP 源码生成镜像：</strong></li>
-            </ol>
-            <pre><code>source ./build/envsetup.sh
-lunch sdk_phone_x86_64-userdebug   # 或 eng
-make -j$(nproc)</code></pre>
-            <ol start="2">
-              <li><strong>生成 SDK 仓库文件：</strong></li>
-            </ol>
-            <pre><code>make sdk_repo
-# 产物在 out/host/linux-x86/sdk/sdk_phone_x86_64/ 目录下
-# 包含 sdk-repo-linux-system-images-userdebug.xx.zip 和 repo-sys-img.xml</code></pre>
-            <ol start="3">
-              <li><strong>在 Android Studio 中添加自定义更新站点：</strong>
-                打开 <strong>SDK Manager</strong> → <strong>SDK Update Sites</strong> 标签页 → 点击 <strong>+</strong>，
-                指向生成的 <code>repo-sys-img.xml</code> 的本地路径或 URL，例如 <code>file:///path/to/repo-sys-img.xml</code>。
-              </li>
-              <li><strong>下载并创建 AVD：</strong>
-                回到 <strong>SDK Manager</strong> → <strong>SDK Platforms</strong> 或 <strong>System Images</strong> 标签页，
-                应能看到自定义的镜像（如 <code>sdk_phone_x86_64-userdebug</code>）。下载后在 <strong>AVD Manager</strong> 中创建 AVD 时即可选择。
-              </li>
-            </ol>
-
-            <p><strong>9.2 在 macOS Ubuntu 虚拟机中编译 AOSP</strong></p>
-            <div class="alert alert-warning" role="note">
-              <strong>注意：</strong>Google 自 2021 年 6 月起已不再官方支持在 macOS 上直接编译 AOSP（Intel 和 Apple Silicon 均不支持）。
-              需在 macOS 上运行 Linux 虚拟机（如 Ubuntu）来编译。编译过程非常耗时耗空间，仅在确实需要自定义镜像时使用。
+            <p><strong>9.1 先选路</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">当前情况</th><th style="width: 16rem;">走哪条</th><th>原因</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>已有 user 镜像，模拟器支持 Magisk</td>
+                    <td>第 9.2 节 Magisk</td>
+                    <td>不必编译系统，也不必拆镜像。</td>
+                  </tr>
+                  <tr>
+                    <td>已有 user 镜像，没有 Magisk，但能改系统镜像</td>
+                    <td>第 9.3 节修改 <code>system.img</code></td>
+                    <td>比编译 AOSP 轻，但有变砖和完整性校验风险。</td>
+                  </tr>
+                  <tr>
+                    <td>SDK Manager 里没有 userdebug/eng 镜像</td>
+                    <td>第 9.4 节编译 AOSP</td>
+                    <td>这是最重的一条路，只在必须自己出镜像时使用。</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
 
+            <p><strong>9.2 使用 Magisk 获取 Root</strong></p>
+            <p>Magisk 是目前最主流的 Android Root 方案，支持模拟器和真实设备。对于支持 Magisk 的模拟器：</p>
+            <ol>
+              <li>下载 Magisk APK 和对应版本的 magisk.img</li>
+              <li>将 magisk.img 推送到模拟器：<code>adb push magisk.img /data/local/tmp/</code></li>
+              <li>在恢复模式或通过 Magisk Manager 刷入：<code>adb shell su -c "dd if=/data/local/tmp/magisk.img of=/dev/block/bootdevice by-name/boot"</code></li>
+              <li>重启模拟器，安装 Magisk Manager APK 完成 Root</li>
+            </ol>
+            <p class="text-muted small">
+              不是所有模拟器都支持 Magisk。Android Studio 的 userdebug 镜像通常不需要 Magisk，直接 <code>adb root</code> 即可。
+              Magisk 更适合 user 镜像或需要系统级 Root 的场景。完成后回到第 5.4 节验证，再启动 frida-server。
+            </p>
+
+            <p><strong>9.3 通过修改 system.img 实现 Root</strong></p>
+            <p>对于不支持 <code>adb root</code>、也不方便刷 Magisk 的 user 镜像，可以修改系统镜像文件 system.img。以下以 Linux/macOS 环境为例：</p>
+            <pre><code># 1. 拉取 system.img 到电脑
+adb pull /system/system.img ./system.img
+
+# 2. 解压 system.img（需要 symsquashfs 或 7zip）
+# 使用 7zip 解压:
+7z x system.img
+
+# 3. 修改 default.prop，将 ro.secure 和 ro.debuggable 改为 0 和 1
+# 编辑 ramdisk/default.prop:
+# ro.secure=0
+# ro.debuggable=1
+# ro.adb.secure=0
+
+# 4. 重新打包 ramdisk
+cd ramdisk
+find . | cpio -o --format=newc | gzip -9 &gt; ../ramdisk.img
+cd ..
+
+# 5. 重新打包 system.img
+# 使用 make_ext4fs 或类似工具重新打包
+make_ext4fs -s system.img.new system/
+
+# 6. 推回设备
+adb remount
+adb push system.img.new /system/system.img
+adb reboot</code></pre>
+            <div class="alert alert-warning" role="note">
+              <strong>风险提示：</strong>修改 system.img 会改变设备的安全引导链，可能导致设备无法启动、应用 signature 验证失败或 Play Integrity 检测失败。
+              只在测试模拟器上操作，并保留原始镜像备份。完成后回到第 5.4 节验证。
+            </div>
+
+            <p><strong>9.4 自行编译 AOSP 并导入 Android Studio</strong></p>
+            <p>
+              这条路只解决一件事：SDK Manager 里没有现成的 userdebug 镜像。
+              顺序必须是「准备环境 → 选定版本和架构 → 安装工具 → 下载源码 → 再编译」。
+              不要一上来就执行 <code>lunch</code> / <code>make</code>。
+            </p>
+            <div class="frida-flow mb-3" aria-label="AOSP 编译顺序">
+              <span>Linux 环境</span><b>-&gt;</b><span>资源检查</span><b>-&gt;</b>
+              <span>选版本</span><b>-&gt;</b><span>选架构</span><b>-&gt;</b>
+              <span>装工具</span><b>-&gt;</b><span>下源码</span><b>-&gt;</b>
+              <span>编译镜像</span><b>-&gt;</b><span>导出 SDK</span><b>-&gt;</b>
+              <span>导入 Studio</span>
+            </div>
+            <div class="alert alert-warning" role="note">
+              <strong>注意：</strong>Google 自 2021 年 6 月起已不再官方支持在 macOS 上直接编译 AOSP（Intel 和 Apple Silicon 均不支持）。
+              需在 macOS 上运行 Linux 虚拟机（如 Ubuntu）来编译。编译过程非常耗时耗空间。
+            </div>
             <p class="text-muted small">
               <strong>AOSP 是什么：</strong>AOSP = Android Open Source Project（Android 开源项目），
               是 Google 维护的 Android 系统源代码，即纯净版 Android（无厂商定制）的源码。
               源码托管在 <code>android.googlesource.com</code>。编译 AOSP 就是从源码自己构建 Android 系统镜像。
             </p>
 
-            <p><strong>9.2.1 前置检查：虚拟机资源要求</strong></p>
+            <p><strong>9.4.1 前置检查：虚拟机资源要求</strong></p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
                 <thead><tr><th style="width: 14rem;">资源</th><th style="width: 16rem;">要求</th><th>检查命令</th></tr></thead>
@@ -986,8 +1039,8 @@ make -j$(nproc)</code></pre>
               </table>
             </div>
 
-            <p><strong>9.2.2 选择 AOSP 源码版本</strong></p>
-            <p>下载 AOSP 源码前，先确定要编译哪个 Android 版本。以下是常见 Pixel 设备与 AOSP 源码版本的对照：</p>
+            <p><strong>9.4.2 选择 AOSP 源码版本</strong></p>
+            <p>先定版本，这一步只做选择，还不下载源码。以下是常见 Pixel 设备与 AOSP 源码版本的对照：</p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
                 <thead><tr><th style="width: 12rem;">设备</th><th style="width: 12rem;">出厂系统</th><th style="width: 18rem;">出厂对应 AOSP</th><th style="width: 12rem;">当前系统</th><th>当前对应 AOSP</th></tr></thead>
@@ -1037,21 +1090,13 @@ make -j$(nproc)</code></pre>
                 </tbody>
               </table>
             </div>
-            <p>使用 repo 下载对应版本的源码：</p>
-            <pre><code># 下载 Android 16 源码（出厂版本）
-repo init -u https://android.googlesource.com/platform/manifest -b android-16.0.0_r4
-
-# 或下载 Android 17 源码（当前版本）
-repo init -u https://android.googlesource.com/platform/manifest -b android-17.0.0_r2
-
-repo sync -j$(nproc)</code></pre>
             <p class="text-muted small">
               <strong>注意：</strong>Pixel 设备的特有代码在 <code>device/google/</code> 仓库下，需按设备代号查找。
-              如果只是为了 Frida 测试获得支持 Root 的模拟器镜像，选择通用目标（如 <code>aosp_cf_arm64_phone-userdebug</code> 或 <code>aosp_cf_x86_64_phone-userdebug</code>）即可，无需编译 Pixel 设备镜像。
-              架构选择见第 9.2.3 节。推荐使用较新版本（如 Android 16）的 userdebug 目标，兼容性更好。
+              如果只是为了 Frida 测试获得支持 Root 的模拟器镜像，选择通用目标即可，无需编译 Pixel 设备镜像。
+              推荐使用较新版本（如 Android 16）的 userdebug 目标。记下分支名（例如 <code>android-16.0.0_r4</code>），到第 9.4.5 节再下载。
             </p>
 
-            <p><strong>9.2.3 选择编译目标架构</strong></p>
+            <p><strong>9.4.3 选择编译目标架构</strong></p>
             <p>AOSP 的编译目标格式为 <code>&lt;产品&gt;_&lt;架构&gt;_&lt;形态&gt;-&lt;构建类型&gt;</code>。架构选择取决于你的 <strong>Mac 架构</strong>和<strong>虚拟机架构</strong>：</p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
@@ -1135,36 +1180,120 @@ repo sync -j$(nproc)</code></pre>
                 </tbody>
               </table>
             </div>
-            <p>推荐的 <code>lunch</code> 命令（二选一）：</p>
-            <pre><code>source ./build/envsetup.sh
-# 方案一：模拟器支持 arm64 镜像时，原生编译 arm64
-lunch aosp_cf_arm64_phone-userdebug
+            <p class="text-muted small">
+              先记下选中的 <code>lunch</code> 目标，到第 9.4.6 节再编译。这里不要执行 <code>make</code>。
+            </p>
 
-# 方案二：模拟器不支持 arm64 时，交叉编译 x86_64
-# lunch aosp_cf_x86_64_phone-userdebug</code></pre>
+            <p><strong>9.4.4 安装编译依赖和 repo</strong></p>
+            <p>
+              推荐 Ubuntu 22.04。先装所有架构都需要的包（含
+              <a href="https://source.android.com/docs/setup/start/requirements" target="_blank" rel="noopener noreferrer">AOSP 官方清单 <i class="fas fa-external-link-alt"></i></a>
+              以及编译中途常缺的工具）。不要用 <code>apt upgrade</code> 当准备工作。
+              AOSP 源码自带 JDK / Make / Python 预编译工具，不要再装一套冲突的系统 JDK。
+            </p>
+            <pre><code>sudo apt update
 
-            <p><strong>9.2.4 编译步骤</strong></p>
-            <ol>
-              <li><strong>安装编译依赖：</strong></li>
-            </ol>
-            <pre><code>sudo apt update &amp;&amp; sudo apt upgrade -y
-sudo apt install -y bc bison build-essential curl flex gperf imagemagick \
-  libncurses5-dev libsdl1.2-dev libxml2 libxml2-utils xsltproc zip git gnupg</code></pre>
-            <ol start="2">
-              <li><strong>安装 repo 工具：</strong></li>
-            </ol>
-            <pre><code>mkdir -p ~/bin &amp;&amp; export PATH="$HOME/bin:$PATH"
+# 官方包 + 编译中途常用依赖（x86_64 与 arm64 都要装）
+sudo apt install -y \
+  git-core git-lfs gnupg flex bison build-essential \
+  zip unzip curl wget \
+  zlib1g-dev libssl-dev libxml2-utils xsltproc \
+  x11proto-core-dev libx11-dev libgl1-mesa-dev \
+  fontconfig python3 python-is-python3 python3-pip \
+  rsync procps pkg-config openssl \
+  bc gperf cpio kmod libelf-dev libncurses-dev \
+  lz4 zstd squashfs-tools imagemagick</code></pre>
+            <p>
+              仅 <strong>x86_64 / amd64</strong> 虚拟机再装 32 位库。
+              Apple Silicon 上的 arm64 Ubuntu <strong>不要</strong>执行下面这行，否则 <code>libc6-dev-i386</code> 会直接装失败：
+            </p>
+            <pre><code>sudo apt install -y libc6-dev-i386 lib32z1-dev gcc-multilib g++-multilib</code></pre>
+            <p>
+              Ubuntu 24.04 已移除 <code>libncurses5</code>，部分 AOSP 预编译 clang 仍要 <code>libncurses.so.5</code>。
+              22.04 可直接安装；24.04 编译若报 <code>libncurses.so.5: cannot open shared object file</code>，再补兼容包：
+            </p>
+            <pre><code># Ubuntu 22.04（amd64 / arm64 都可直接装）
+sudo apt install -y libncurses5 libtinfo5
+
+# Ubuntu 24.04 amd64：从 jammy 仓库安装兼容包，先 tinfo5 再 ncurses5
+wget http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2ubuntu0.4_amd64.deb
+wget http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2ubuntu0.4_amd64.deb
+sudo dpkg -i libtinfo5_6.3-2ubuntu0.4_amd64.deb libncurses5_6.3-2ubuntu0.4_amd64.deb
+
+# Ubuntu 24.04 arm64：包在 ports.ubuntu.com，架构是 arm64
+wget http://ports.ubuntu.com/pool/universe/n/ncurses/libtinfo5_6.3-2ubuntu0.4_arm64.deb
+wget http://ports.ubuntu.com/pool/universe/n/ncurses/libncurses5_6.3-2ubuntu0.4_arm64.deb
+sudo dpkg -i libtinfo5_6.3-2ubuntu0.4_arm64.deb libncurses5_6.3-2ubuntu0.4_arm64.deb</code></pre>
+            <p class="small text-muted mb-2">这些包缺了以后，常见失败点：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 16rem;">包</th><th>缺了通常会怎样</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>unzip</code> / <code>zip</code></td>
+                    <td>解压或打包预编译产物、SDK 仓库时失败。</td>
+                  </tr>
+                  <tr>
+                    <td><code>fontconfig</code></td>
+                    <td>生成字体或叠加资源时失败。</td>
+                  </tr>
+                  <tr>
+                    <td><code>rsync</code></td>
+                    <td>Soong 拷贝中间文件时报 <code>rsync: not found</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>python3</code></td>
+                    <td><code>repo</code> 和部分 host 脚本无法运行。</td>
+                  </tr>
+                  <tr>
+                    <td><code>zlib1g-dev</code> / <code>libssl-dev</code></td>
+                    <td>链接 host 工具时缺少压缩或 TLS 头文件。</td>
+                  </tr>
+                  <tr>
+                    <td><code>libx11-dev</code> / <code>libgl1-mesa-dev</code></td>
+                    <td>编译模拟器或图形相关 host 工具失败。</td>
+                  </tr>
+                  <tr>
+                    <td><code>libc6-dev-i386</code> / <code>lib32z1-dev</code></td>
+                    <td>仅 x86_64 需要；缺了后 32 位 host 工具编不过。arm64 主机不要装。</td>
+                  </tr>
+                  <tr>
+                    <td><code>libncurses5</code></td>
+                    <td>预编译 clang 报 <code>libncurses.so.5</code> 找不到，编译在很低进度就停。</td>
+                  </tr>
+                  <tr>
+                    <td><code>bc</code> / <code>libelf-dev</code> / <code>cpio</code></td>
+                    <td>编内核、ramdisk 或部分 native 模块失败。</td>
+                  </tr>
+                  <tr>
+                    <td><code>git-lfs</code></td>
+                    <td>部分仓库的大文件拉不下来，后面编译缺文件。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>配置 Git 身份，否则 <code>repo init</code> 会直接拒绝：</p>
+            <pre><code>git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+git lfs install</code></pre>
+            <p>再安装 repo。Ubuntu 22.04+ 优先用发行版包；没有再手动安装：</p>
+            <pre><code>sudo apt install -y repo
+repo --version    # 应 &gt;= 2.4
+
+# 若 apt 没有 repo 包：
+mkdir -p ~/bin &amp;&amp; export PATH="$HOME/bin:$PATH"
 curl https://storage.googleapis.com/git-repo-downloads/repo &gt; ~/bin/repo
-chmod a+x ~/bin/repo</code></pre>
-            <ol start="3">
-              <li><strong>下载 AOSP 源码（以 Android 14 为例）：</strong></li>
-            </ol>
+chmod a+x ~/bin/repo
+echo 'export PATH="$HOME/bin:$PATH"' &gt;&gt; ~/.bashrc</code></pre>
+
+            <p><strong>9.4.5 下载 AOSP 源码</strong></p>
+            <p>使用第 9.4.2 节选定的分支名。下面以 Android 16 为例，Android 17 把分支换成 <code>android-17.0.0_r2</code>：</p>
             <pre><code>mkdir ~/aosp &amp;&amp; cd ~/aosp
-repo init -u https://android.googlesource.com/platform/manifest -b android-14.0.0_r1
+repo init -u https://android.googlesource.com/platform/manifest -b android-16.0.0_r4
 repo sync -j$(nproc)</code></pre>
-            <ol start="4">
-              <li><strong>选择目标并编译：</strong>根据第 9.2.3 节的测试结果二选一：</li>
-            </ol>
+
+            <p><strong>9.4.6 编译 AOSP 源码生成镜像</strong></p>
+            <p>源码就绪后，才执行 <code>lunch</code> 和 <code>make</code>。目标按第 9.4.3 节的测试结果二选一：</p>
             <pre><code>source ./build/envsetup.sh
 # 方案一：模拟器支持 arm64 镜像（原生编译）
 lunch aosp_cf_arm64_phone-userdebug
@@ -1172,69 +1301,26 @@ lunch aosp_cf_arm64_phone-userdebug
 # 方案二：模拟器不支持 arm64（交叉编译 x86_64）
 # lunch aosp_cf_x86_64_phone-userdebug
 
+# 若目标是 Android Studio 的 SDK 系统镜像，也可用：
+# lunch sdk_phone_x86_64-userdebug   # 或对应架构 / eng
+
 make -j$(nproc)    # 编译可能需要数小时</code></pre>
-            <ol start="5">
-              <li><strong>生成 SDK 仓库文件：</strong></li>
-            </ol>
+
+            <p><strong>9.4.7 生成 SDK 仓库文件</strong></p>
             <pre><code>make sdk_repo
 # arm64 主机产物在 out/host/linux-arm64/sdk/ 目录下
 # x86_64 主机产物在 out/host/linux-x86/sdk/ 目录下
-# 包含 repo-sys-img.xml</code></pre>
+# sdk_phone 目标常见产物在 out/host/linux-x86/sdk/sdk_phone_x86_64/ 目录下
+# 包含 repo-sys-img.xml 和 system-images zip</code></pre>
 
-            <p><strong>9.2.5 导入 macOS Android Studio</strong></p>
+            <p><strong>9.4.8 导入 macOS Android Studio</strong></p>
             <ol>
               <li>从虚拟机复制 <code>out/host/linux-arm64/sdk/</code>（arm64 主机）或 <code>out/host/linux-x86/sdk/</code>（x86_64 主机）目录下的 <code>repo-sys-img.xml</code> 及相关文件到 macOS（可通过共享文件夹或 SCP）。</li>
-              <li>在 macOS Android Studio 中打开 <strong>SDK Manager → SDK Update Sites</strong>，添加该 <code>repo-sys-img.xml</code> 的本地路径。</li>
-              <li>刷新后在 <strong>System Images</strong> 中下载你编译的 userdebug 镜像，然后创建 AVD。</li>
+              <li>在 macOS Android Studio 中打开 <strong>SDK Manager → SDK Update Sites</strong>，添加该 <code>repo-sys-img.xml</code> 的本地路径，例如 <code>file:///path/to/repo-sys-img.xml</code>。</li>
+              <li>刷新后在 <strong>SDK Manager → System Images</strong> 中下载你编译的 userdebug 镜像，然后在 <strong>AVD Manager</strong> 中创建 AVD。</li>
             </ol>
             <p class="text-muted small">
               导入成功后，回到第 5.4 节验证 <code>adb root</code>，再安装 frida-server。
-            </p>
-
-            <p><strong>9.3 通过修改 system.img 实现 Root</strong></p>
-            <p>对于不支持 <code>adb root</code> 的 user 镜像，可以修改系统镜像文件 system.img 来获得 Root 权限。以下以 Linux/macOS 环境为例：</p>
-            <pre><code># 1. 拉取 system.img 到电脑
-adb pull /system/system.img ./system.img
-
-# 2. 解压 system.img（需要 symsquashfs 或 7zip）
-# 使用 7zip 解压:
-7z x system.img
-
-# 3. 修改 default.prop，将 ro.secure 和 ro.debuggable 改为 0 和 1
-# 编辑 ramdisk/default.prop:
-# ro.secure=0
-# ro.debuggable=1
-# ro.adb.secure=0
-
-# 4. 重新打包 ramdisk
-cd ramdisk
-find . | cpio -o --format=newc | gzip -9 &gt; ../ramdisk.img
-cd ..
-
-# 5. 重新打包 system.img
-# 使用 make_ext4fs 或类似工具重新打包
-make_ext4fs -s system.img.new system/
-
-# 6. 推回设备
-adb remount
-adb push system.img.new /system/system.img
-adb reboot</code></pre>
-            <div class="alert alert-warning" role="note">
-              <strong>风险提示：</strong>修改 system.img 会改变设备的安全引导链，可能导致设备无法启动、应用 signature 验证失败或 Play Integrity 检测失败。
-              只在测试模拟器上操作，并保留原始镜像备份。
-            </div>
-
-            <p><strong>9.4 使用 Magisk 获取 Root（通用方案）</strong></p>
-            <p>Magisk 是目前最主流的 Android Root 方案，支持模拟器和真实设备。对于支持 Magisk 的模拟器：</p>
-            <ol>
-              <li>下载 Magisk APK 和对应版本的 magisk.img</li>
-              <li>将 magisk.img 推送到模拟器：<code>adb push magisk.img /data/local/tmp/</code></li>
-              <li>在恢复模式或通过 Magisk Manager 刷入：<code>adb shell su -c "dd if=/data/local/tmp/magisk.img of=/dev/block/bootdevice by-name/boot"</code></li>
-              <li>重启模拟器，安装 Magisk Manager APK 完成 Root</li>
-            </ol>
-            <p class="text-muted small">
-              注意：不是所有模拟器都支持 Magisk。Android Studio 的 userdebug 镜像通常不需要 Magisk，直接 <code>adb root</code> 即可。
-              Magisk 更适合 user 镜像或需要系统级 Root 的场景。完成后同样回到第 5.4 节验证，再启动 frida-server。
             </p>
 
             <div class="alert alert-secondary mb-0" role="note">
