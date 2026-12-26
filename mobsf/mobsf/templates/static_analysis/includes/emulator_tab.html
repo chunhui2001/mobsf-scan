@@ -245,6 +245,47 @@ emulator -avd "Pixel_10a"
               <pre>emulator -avd MyTestDevice -gpu host -memory 4096</pre>
             </div>
 
+            <h5><i class="fas fa-tv"></i> 提高画面清晰度（对标 iOS 模拟器）</h5>
+            <p class="cmd-desc">
+              Android 没有官方「Retina 外框」模拟器。iOS Simulator 的手机边框是高分辨率素材；
+              Android Studio 默认 Pixel 外框是低分辨率 PNG，在 Mac 上放大就会发糊。
+              屏幕里的 App 可以很清晰，外框很难做到 iPhone 那种锐利。优先关掉外框、提高分辨率、用硬件 GPU。
+            </p>
+            <div class="cmd-group">
+              <h6>选高分辨率机型，并用硬件 GPU、不要皮肤</h6>
+              <pre># 用 Pixel 9 / 10 这类高分屏，不要用很老的 Pixel 3
+avdmanager list device | grep -i pixel
+
+# 无外框启动（界面最接近「干净窗口」，不再被糊边框拖累）
+emulator -avd Pixel_9_Pro -gpu host -no-skin
+
+# 有外框但尽量用 host GPU
+emulator -avd Pixel_9_Pro -gpu host</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>提高 AVD 自身分辨率（改 config.ini 后冷启动）</h6>
+              <pre># macOS: ~/.android/avd/&lt;名字&gt;.avd/config.ini
+# 对齐 Pixel 8/9 一类屏幕，避免小分辨率被窗口放大
+hw.lcd.width=1344
+hw.lcd.height=2992
+hw.lcd.density=480
+hw.gpu.enabled=yes
+hw.gpu.mode=host
+skin.name=no_skin
+showDeviceFrame=no</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>运行时改密度（立刻看效果，重启可能复原）</h6>
+              <pre>adb shell wm size
+adb shell wm density
+adb shell wm density 480</pre>
+            </div>
+            <p class="cmd-desc">
+              Android Studio 里：不要用工具窗口嵌着跑（容易被二次缩放），改独立窗口；
+              模拟器 ⋯ 菜单关掉 Device Frame；Help → Edit Custom Properties 可试 <code>hidpi=false</code>（部分环境能减轻颗粒感）。
+              真要像素级截图，用真机 + <code>scrcpy --hidpi</code>，不要指望 AVD 外框达到 iOS Simulator 的质量。
+            </p>
+
             <h5><i class="fas fa-download"></i> 安装 APK</h5>
             <div class="cmd-group">
               <h6>通过 ADB 安装</h6>

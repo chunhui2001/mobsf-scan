@@ -947,20 +947,37 @@ frida -U com.example.app -l okhttp_log.js</code></pre>
             </div>
 
             <p><strong>9.2 使用 Magisk 获取 Root</strong></p>
-            <p>Magisk 是目前最主流的 Android Root 方案，支持模拟器和真实设备。对于支持 Magisk 的模拟器：</p>
-            <ol>
-              <li>下载 Magisk APK 和对应版本的 magisk.img</li>
-              <li>将 magisk.img 推送到模拟器：<code>adb push magisk.img /data/local/tmp/</code></li>
-              <li>在恢复模式或通过 Magisk Manager 刷入：<code>adb shell su -c "dd if=/data/local/tmp/magisk.img of=/dev/block/bootdevice by-name/boot"</code></li>
-              <li>重启模拟器，安装 Magisk Manager APK 完成 Root</li>
-            </ol>
+            <p>先下载 Magisk APK 和对应版本的 <code>magisk.img</code>，再执行：</p>
+            <pre><code>adb push magisk.img /data/local/tmp/
+adb shell su -c "dd if=/data/local/tmp/magisk.img of=/dev/block/bootdevice by-name/boot"
+adb reboot</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 30rem;">命令</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb push magisk.img /data/local/tmp/</code></td>
+                    <td>把 Magisk 镜像传到模拟器临时目录。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell su -c "dd if=... of=.../boot"</code></td>
+                    <td>把 magisk.img 写入 boot 分区。只在支持 Magisk 的测试模拟器上做。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb reboot</code></td>
+                    <td>重启后安装 Magisk Manager APK，完成 Root。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <p class="text-muted small">
               不是所有模拟器都支持 Magisk。Android Studio 的 userdebug 镜像通常不需要 Magisk，直接 <code>adb root</code> 即可。
               Magisk 更适合 user 镜像或需要系统级 Root 的场景。完成后回到第 5.4 节验证，再启动 frida-server。
             </p>
 
             <p><strong>9.3 通过修改 system.img 实现 Root</strong></p>
-            <p>对于不支持 <code>adb root</code>、也不方便刷 Magisk 的 user 镜像，可以修改系统镜像文件 system.img。以下以 Linux/macOS 环境为例：</p>
+            <p>不支持 <code>adb root</code>、也不方便刷 Magisk 时，按下面做。先备份原始镜像：</p>
             <pre><code># 1. 拉取 system.img 到电脑
 adb pull /system/system.img ./system.img
 
@@ -987,6 +1004,34 @@ make_ext4fs -s system.img.new system/
 adb remount
 adb push system.img.new /system/system.img
 adb reboot</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">步骤</th><th>作用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb pull</code></td>
+                    <td>把设备上的 system.img 拷到电脑，方便修改前先留备份。</td>
+                  </tr>
+                  <tr>
+                    <td><code>7z x system.img</code></td>
+                    <td>解出 ramdisk / 系统文件。需要 7zip 或 squashfs 工具。</td>
+                  </tr>
+                  <tr>
+                    <td>改 <code>ro.secure</code> / <code>ro.debuggable</code></td>
+                    <td>让 adbd 能以 root 跑、打开调试属性。</td>
+                  </tr>
+                  <tr>
+                    <td><code>cpio</code> / <code>make_ext4fs</code></td>
+                    <td>重新打包 ramdisk 和 system.img。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb push</code> + <code>adb reboot</code></td>
+                    <td>写回设备并重启。完成后回到第 5.4 节验证。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <div class="alert alert-warning" role="note">
               <strong>风险提示：</strong>修改 system.img 会改变设备的安全引导链，可能导致设备无法启动、应用 signature 验证失败或 Play Integrity 检测失败。
               只在测试模拟器上操作，并保留原始镜像备份。完成后回到第 5.4 节验证。
@@ -994,206 +1039,126 @@ adb reboot</code></pre>
 
             <p><strong>9.4 自行编译 AOSP 并导入 Android Studio</strong></p>
             <p>
+              <strong>主路径：</strong>在 Ubuntu 虚拟机里编译可 <code>adb root</code> 的系统镜像，
+              拷到 macOS，用 Android Studio 创建支持 Root 的模拟器，再安装 frida-server。
+              不必编 Pixel 真机。Cuttlefish（<code>aosp_cf_*</code>）只能在 Linux 上 <code>launch_cvd</code>，
+              编出来不能当 macOS 模拟器用，所以主路径 lunch 用 <code>sdk_phone64_arm64</code>，不是 <code>aosp_cf_arm64_phone</code>。
+            </p>
+            <p>
               这条路只解决一件事：SDK Manager 里没有现成的 userdebug 镜像。
-              顺序必须是「准备环境 → 选定版本和架构 → 安装工具 → 下载源码 → 再编译」。
-              不要一上来就执行 <code>lunch</code> / <code>make</code>。
+              按下面顺序做，每一步都是「先跑命令，再看说明」。不要一上来就 <code>lunch</code> / <code>make</code>。
             </p>
             <div class="frida-flow mb-3" aria-label="AOSP 编译顺序">
-              <span>Linux 环境</span><b>-&gt;</b><span>资源检查</span><b>-&gt;</b>
-              <span>选版本</span><b>-&gt;</b><span>选架构</span><b>-&gt;</b>
+              <span>Ubuntu 编译</span><b>-&gt;</b><span>查资源/架构</span><b>-&gt;</b>
               <span>装工具</span><b>-&gt;</b><span>下源码</span><b>-&gt;</b>
-              <span>编译镜像</span><b>-&gt;</b><span>导出 SDK</span><b>-&gt;</b>
-              <span>导入 Studio</span>
+              <span>lunch sdk_phone / 编译</span><b>-&gt;</b><span>导出 SDK</span><b>-&gt;</b>
+              <span>macOS 建 AVD</span><b>-&gt;</b><span>装 frida-server</span>
             </div>
             <div class="alert alert-warning" role="note">
               <strong>注意：</strong>Google 自 2021 年 6 月起已不再官方支持在 macOS 上直接编译 AOSP（Intel 和 Apple Silicon 均不支持）。
               需在 macOS 上运行 Linux 虚拟机（如 Ubuntu）来编译。编译过程非常耗时耗空间。
             </div>
-            <p class="text-muted small">
-              <strong>AOSP 是什么：</strong>AOSP = Android Open Source Project（Android 开源项目），
-              是 Google 维护的 Android 系统源代码，即纯净版 Android（无厂商定制）的源码。
-              源码托管在 <code>android.googlesource.com</code>。编译 AOSP 就是从源码自己构建 Android 系统镜像。
-            </p>
 
-            <p><strong>9.4.1 前置检查：虚拟机资源要求</strong></p>
+            <p><strong>9.4.1 检查虚拟机资源和架构</strong></p>
+            <pre><code>df -h
+free -h
+nproc
+dpkg --print-architecture
+uname -m
+lscpu</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
-                <thead><tr><th style="width: 14rem;">资源</th><th style="width: 16rem;">要求</th><th>检查命令</th></tr></thead>
+                <thead><tr><th style="width: 22rem;">命令</th><th style="width: 16rem;">应对上什么</th><th>怎么用</th></tr></thead>
                 <tbody>
                   <tr>
-                    <td>磁盘空间</td>
-                    <td>200GB+ 可用空间</td>
                     <td><code>df -h</code></td>
+                    <td>可用空间 ≥ 200GB</td>
+                    <td>AOSP 源码 + 编译产物很占盘。默认 300GB 稀疏盘编译时会写满。不够就先按下面扩容，不要继续 make。</td>
                   </tr>
                   <tr>
-                    <td>内存</td>
-                    <td>32GB+ 建议（16GB 可能失败）</td>
                     <td><code>free -h</code></td>
+                    <td>内存 32GB+（16GB 可能失败）</td>
+                    <td>内存不够时 <code>make</code> 容易被 OOM 杀掉。</td>
                   </tr>
                   <tr>
-                    <td>CPU</td>
-                    <td>多核更好，编译速度取决于核心数</td>
                     <td><code>nproc</code></td>
+                    <td>核心数，例如 <code>8</code></td>
+                    <td>后面 <code>repo sync -j</code> 和 <code>make -j</code> 用这个值。</td>
+                  </tr>
+                  <tr>
+                    <td><code>dpkg --print-architecture</code></td>
+                    <td><code>arm64</code> 或 <code>amd64</code></td>
+                    <td>Debian/Ubuntu 软件包架构。Apple Silicon 上的 Ubuntu 通常是 <code>arm64</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>uname -m</code></td>
+                    <td><code>aarch64</code> 或 <code>x86_64</code></td>
+                    <td>编译主机架构。<code>aarch64</code> 后面主路径 lunch <code>sdk_phone64_arm64</code>；<code>x86_64</code> 用 <code>sdk_phone64_x86_64</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>lscpu</code></td>
+                    <td><code>Architecture: aarch64</code></td>
+                    <td>看架构、核心数和 CPU 厂商。Apple Silicon 虚拟机常见 <code>Vendor ID: Apple</code>。</td>
                   </tr>
                 </tbody>
               </table>
             </div>
+            <p>VirtualBox 克隆机（如 <code>dev1</code>）磁盘不够时：先停掉 <code>make</code>，再关机拉大 VDI，最后在 Ubuntu 里撑充分区。</p>
+            <pre><code># --- macOS，虚拟机必须关机（不是保存状态）---
+cd ~/workspace/vagrant-home/ubuntu-x2404-desktop
+make shutdown NAME=dev1
 
-            <p><strong>9.4.2 选择 AOSP 源码版本</strong></p>
-            <p>先定版本，这一步只做选择，还不下载源码。以下是常见 Pixel 设备与 AOSP 源码版本的对照：</p>
-            <div class="table-responsive mb-3">
-              <table class="table table-sm table-bordered frida-table mb-0">
-                <thead><tr><th style="width: 12rem;">设备</th><th style="width: 12rem;">出厂系统</th><th style="width: 18rem;">出厂对应 AOSP</th><th style="width: 12rem;">当前系统</th><th>当前对应 AOSP</th></tr></thead>
-                <tbody>
-                  <tr>
-                    <td>Pixel 7 Pro</td>
-                    <td>Android 13</td>
-                    <td><code>android-13.0.0_r84</code></td>
-                    <td>Android 17</td>
-                    <td><code>android-17.0.0_r2</code></td>
-                  </tr>
-                  <tr>
-                    <td>Pixel 8a</td>
-                    <td>Android 14</td>
-                    <td><code>android-14.0.0_r75</code></td>
-                    <td>Android 17</td>
-                    <td><code>android-17.0.0_r2</code></td>
-                  </tr>
-                  <tr>
-                    <td>Pixel 9 Pro</td>
-                    <td>Android 14</td>
-                    <td><code>android-14.0.0_r75</code></td>
-                    <td>Android 17</td>
-                    <td><code>android-17.0.0_r2</code></td>
-                  </tr>
-                  <tr>
-                    <td>Pixel 9a</td>
-                    <td>Android 15</td>
-                    <td><code>android-15.0.0_r36</code></td>
-                    <td>Android 17</td>
-                    <td><code>android-17.0.0_r2</code></td>
-                  </tr>
-                  <tr>
-                    <td>Pixel 10a</td>
-                    <td>Android 16</td>
-                    <td><code>android-16.0.0_r4</code></td>
-                    <td>Android 17</td>
-                    <td><code>android-17.0.0_r2</code></td>
-                  </tr>
-                  <tr>
-                    <td>Pixel 10 Pro</td>
-                    <td>Android 16</td>
-                    <td><code>android-16.0.0_r4</code></td>
-                    <td>Android 17</td>
-                    <td><code>android-17.0.0_r2</code></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+VBoxManage showvminfo dev1 | grep -iE 'vdi|SCSI|Snapshot'
+# 有 Snapshot 先删掉或合并，否则 resize 会失败
+# 记下 .vdi 路径，常见 ~/VirtualBox VMs/dev1/dev1.vdi
+
+# 单位 MB。409600=400GB；本仓库 config.env 默认 DISK_MB=307200（300GB）不够编 AOSP
+VBoxManage modifymedium disk "$HOME/VirtualBox VMs/dev1/dev1.vdi" --resize 409600
+
+make start NAME=dev1
+# 开机黑屏：先等 2-5 分钟（刚写满盘会 fsck）。
+# 再点进窗口，菜单「输入 → 键盘 → 插入 Ctrl-Alt-F2」（Host 一般是右 Command）。
+# Ubuntu 24 桌面常在 tty2，VirtualBox 停在 tty1 看起来就是黑屏。
+
+# --- Ubuntu 里把分区和文件系统撑满 ---
+df -h /
+lsblk
+sudo apt install -y cloud-guest-utils
+# 分区号以 lsblk 里 / 所在为准，常见 sda2（有 EFI）或 sda3
+sudo growpart /dev/sda 2
+sudo resize2fs /dev/sda2
+# 若 lsblk 是 LVM（ubuntu-vg）：
+# sudo growpart /dev/sda 3
+# sudo pvresize /dev/sda3
+# sudo lvextend -l +100%FREE /dev/mapper/ubuntu-vg-ubuntu-lv
+# sudo resize2fs /dev/mapper/ubuntu-vg-ubuntu-lv
+df -h /
+# 可用空间够了再回 ~/aosp，source + lunch 后重跑 make -j$(nproc)</code></pre>
             <p class="text-muted small">
-              <strong>注意：</strong>Pixel 设备的特有代码在 <code>device/google/</code> 仓库下，需按设备代号查找。
-              如果只是为了 Frida 测试获得支持 Root 的模拟器镜像，选择通用目标即可，无需编译 Pixel 设备镜像。
-              推荐使用较新版本（如 Android 16）的 userdebug 目标。记下分支名（例如 <code>android-16.0.0_r4</code>），到第 9.4.5 节再下载。
+              若是 <code>arm64</code> / <code>aarch64</code>，第 9.4.2 节不要装 32 位包。
+              AOSP = Android Open Source Project，源码在 <code>android.googlesource.com</code>；编译就是自己出系统镜像。
             </p>
-
-            <p><strong>9.4.3 选择编译目标架构</strong></p>
-            <p>AOSP 的编译目标格式为 <code>&lt;产品&gt;_&lt;架构&gt;_&lt;形态&gt;-&lt;构建类型&gt;</code>。架构选择取决于你的 <strong>Mac 架构</strong>和<strong>虚拟机架构</strong>：</p>
-            <div class="table-responsive mb-3">
-              <table class="table table-sm table-bordered frida-table mb-0">
-                <thead><tr><th style="width: 22rem;">场景</th><th style="width: 20rem;">编译方案</th><th>lunch 目标</th></tr></thead>
-                <tbody>
-                  <tr>
-                    <td>Intel Mac + x86_64 虚拟机</td>
-                    <td>原生编译 x86_64</td>
-                    <td><code>aosp_cf_x86_64_phone-userdebug</code></td>
-                  </tr>
-                  <tr>
-                    <td>Apple Silicon Mac + arm64 虚拟机，模拟器支持 arm64 镜像</td>
-                    <td>原生编译 arm64（推荐，快）</td>
-                    <td><code>aosp_cf_arm64_phone-userdebug</code></td>
-                  </tr>
-                  <tr>
-                    <td>Apple Silicon Mac + arm64 虚拟机，模拟器不支持 arm64 镜像</td>
-                    <td>交叉编译 x86_64（慢，Rosetta 运行）</td>
-                    <td><code>aosp_cf_x86_64_phone-userdebug</code></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <p><strong>先测试：Apple Silicon Mac 的模拟器是否支持 arm64 镜像</strong></p>
-            <ol>
-              <li><strong>下载官方 arm64 镜像：</strong></li>
-            </ol>
+            <p>Apple Silicon 上再确认模拟器能不能跑官方 arm64 镜像（决定后面 lunch 用 arm64 还是 x86_64）：</p>
             <pre><code>sdkmanager --install "system-images/android-35/google_apis/arm64-v8a"</code></pre>
-            <ol start="2">
-              <li><strong>在 Android Studio 中创建 AVD 并选择该镜像：</strong>
-                打开 <strong>Device Manager（设备管理器）</strong>（Tools → Device Manager），点击 <strong>+ Create Virtual Device</strong>，
-                任选硬件设备后在 <strong>System Image</strong> 标签页选择已下载的 <strong>Android 15 (API 35) Google APIs arm64-v8a</strong> 镜像，
-                点击 Next 并 Finish 创建。
-              </li>
-              <li><strong>启动 AVD 测试：</strong>点击刚创建的 AVD 旁的播放按钮（▶），观察能否正常启动。</li>
-            </ol>
-            <p class="text-muted small">
-              如果 AVD Manager 中看不到刚下载的镜像：打开 <strong>SDK Manager</strong>（Tools → SDK Manager），
-              勾选 <strong>Show Package Details</strong> 确认 <code>Google APIs arm64-v8a API 35</code> 已安装，然后重启 Android Studio。
-            </p>
-            <div class="table-responsive mb-3">
-              <table class="table table-sm table-bordered frida-table mb-0">
-                <thead><tr><th style="width: 22rem;">测试结果</th><th>编译方案</th></tr></thead>
-                <tbody>
-                  <tr>
-                    <td>arm64 镜像能正常运行</td>
-                    <td>原生编译 <code>aosp_cf_arm64_phone-userdebug</code>，速度快，Frida 对 arm64 支持成熟。</td>
-                  </tr>
-                  <tr>
-                    <td>arm64 镜像无法运行</td>
-                    <td>交叉编译 <code>aosp_cf_x86_64_phone-userdebug</code>，生成的 x86_64 镜像在 Apple Silicon 上通过 Rosetta 运行。</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <p><strong>架构对比</strong></p>
-            <div class="table-responsive mb-3">
-              <table class="table table-sm table-bordered frida-table mb-0">
-                <thead><tr><th style="width: 12rem;">架构</th><th style="width: 24rem;">在 macOS 模拟器上的表现</th><th>Frida 支持</th><th>推荐度</th></tr></thead>
-                <tbody>
-                  <tr>
-                    <td><code>x86_64</code></td>
-                    <td>成熟稳定，Apple Silicon 上经 Rosetta 运行</td>
-                    <td>完善</td>
-                    <td>推荐（模拟器不支持 arm64 时）</td>
-                  </tr>
-                  <tr>
-                    <td><code>arm64-v8a</code></td>
-                    <td>Apple Silicon 上原生运行（新版模拟器）</td>
-                    <td>完善</td>
-                    <td>推荐（模拟器支持 arm64 时）</td>
-                  </tr>
-                  <tr>
-                    <td><code>x86</code>（32位）</td>
-                    <td>老旧，不推荐</td>
-                    <td>有限</td>
-                    <td>不推荐</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p class="text-muted small">
-              先记下选中的 <code>lunch</code> 目标，到第 9.4.6 节再编译。这里不要执行 <code>make</code>。
-            </p>
-
-            <p><strong>9.4.4 安装编译依赖和 repo</strong></p>
             <p>
-              推荐 Ubuntu 22.04。先装所有架构都需要的包（含
-              <a href="https://source.android.com/docs/setup/start/requirements" target="_blank" rel="noopener noreferrer">AOSP 官方清单 <i class="fas fa-external-link-alt"></i></a>
-              以及编译中途常缺的工具）。不要用 <code>apt upgrade</code> 当准备工作。
-              AOSP 源码自带 JDK / Make / Python 预编译工具，不要再装一套冲突的系统 JDK。
+              然后在 Android Studio 的 <strong>Device Manager</strong> 里用该镜像建一个 AVD 并启动。
+              能开机就记：后面主路径用 <code>sdk_phone64_arm64</code>；起不来就记：用 <code>sdk_phone64_x86_64</code>（经 Rosetta 跑，更慢）。
+            </p>
+            <p class="text-muted small">
+              若 AVD Manager 看不到镜像：SDK Manager 勾选 <strong>Show Package Details</strong>，确认
+              <code>Google APIs arm64-v8a API 35</code> 已安装，然后重启 Android Studio。
+              这里不要执行 <code>make</code>。
+            </p>
+
+            <p><strong>9.4.2 安装编译依赖和 repo</strong></p>
+            <p>
+              推荐 Ubuntu 22.04。先装公共包，不要用 <code>apt upgrade</code> 当准备工作。
+              AOSP 自带 JDK / Make / Python，不要再装一套冲突的系统 JDK。
+              官方清单：
+              <a href="https://source.android.com/docs/setup/start/requirements" target="_blank" rel="noopener noreferrer">AOSP requirements <i class="fas fa-external-link-alt"></i></a>。
             </p>
             <pre><code>sudo apt update
-
-# 官方包 + 编译中途常用依赖（x86_64 与 arm64 都要装）
 sudo apt install -y \
   git-core git-lfs gnupg flex bison build-essential \
   zip unzip curl wget \
@@ -1202,127 +1167,803 @@ sudo apt install -y \
   fontconfig python3 python-is-python3 python3-pip \
   rsync procps pkg-config openssl \
   bc gperf cpio kmod libelf-dev libncurses-dev \
-  lz4 zstd squashfs-tools imagemagick</code></pre>
-            <p>
-              仅 <strong>x86_64 / amd64</strong> 虚拟机再装 32 位库。
-              Apple Silicon 上的 arm64 Ubuntu <strong>不要</strong>执行下面这行，否则 <code>libc6-dev-i386</code> 会直接装失败：
-            </p>
+  lz4 zstd squashfs-tools imagemagick
+
+git config --global user.name "Your Name"
+git config --global user.email "you@example.com"
+git lfs install
+
+sudo apt install -y repo
+repo --version    # 应 &gt;= 2.4</code></pre>
+            <p>仅 <strong>x86_64 / amd64</strong> 再装 32 位库。arm64 Ubuntu <strong>不要</strong>执行下面这行：</p>
             <pre><code>sudo apt install -y libc6-dev-i386 lib32z1-dev gcc-multilib g++-multilib</code></pre>
-            <p>
-              Ubuntu 24.04 已移除 <code>libncurses5</code>，部分 AOSP 预编译 clang 仍要 <code>libncurses.so.5</code>。
-              22.04 可直接安装；24.04 编译若报 <code>libncurses.so.5: cannot open shared object file</code>，再补兼容包：
-            </p>
+            <p>Ubuntu 22.04 可直接装 ncurses5；24.04 若编译报 <code>libncurses.so.5: cannot open shared object file</code> 再补：</p>
             <pre><code># Ubuntu 22.04（amd64 / arm64 都可直接装）
 sudo apt install -y libncurses5 libtinfo5
 
-# Ubuntu 24.04 amd64：从 jammy 仓库安装兼容包，先 tinfo5 再 ncurses5
+# Ubuntu 24.04 amd64
 wget http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libtinfo5_6.3-2ubuntu0.4_amd64.deb
 wget http://archive.ubuntu.com/ubuntu/pool/universe/n/ncurses/libncurses5_6.3-2ubuntu0.4_amd64.deb
 sudo dpkg -i libtinfo5_6.3-2ubuntu0.4_amd64.deb libncurses5_6.3-2ubuntu0.4_amd64.deb
 
-# Ubuntu 24.04 arm64：包在 ports.ubuntu.com，架构是 arm64
+# Ubuntu 24.04 arm64
 wget http://ports.ubuntu.com/pool/universe/n/ncurses/libtinfo5_6.3-2ubuntu0.4_arm64.deb
 wget http://ports.ubuntu.com/pool/universe/n/ncurses/libncurses5_6.3-2ubuntu0.4_arm64.deb
 sudo dpkg -i libtinfo5_6.3-2ubuntu0.4_arm64.deb libncurses5_6.3-2ubuntu0.4_arm64.deb</code></pre>
-            <p class="small text-muted mb-2">这些包缺了以后，常见失败点：</p>
+            <p>若 <code>apt install repo</code> 没有这个包：</p>
+            <pre><code>mkdir -p ~/bin &amp;&amp; export PATH="$HOME/bin:$PATH"
+curl https://storage.googleapis.com/git-repo-downloads/repo &gt; ~/bin/repo
+chmod a+x ~/bin/repo
+echo 'export PATH="$HOME/bin:$PATH"' &gt;&gt; ~/.bashrc</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
-                <thead><tr><th style="width: 16rem;">包</th><th>缺了通常会怎样</th></tr></thead>
+                <thead><tr><th style="width: 16rem;">命令 / 包</th><th>作用</th></tr></thead>
                 <tbody>
                   <tr>
-                    <td><code>unzip</code> / <code>zip</code></td>
-                    <td>解压或打包预编译产物、SDK 仓库时失败。</td>
+                    <td><code>git config --global ...</code></td>
+                    <td>给 Git 身份。<code>repo init</code> 没有 user.name / user.email 会直接拒绝。</td>
                   </tr>
                   <tr>
-                    <td><code>fontconfig</code></td>
-                    <td>生成字体或叠加资源时失败。</td>
+                    <td><code>git lfs install</code></td>
+                    <td>启用 Git LFS。部分仓库的大文件缺了，后面编译会缺文件。</td>
+                  </tr>
+                  <tr>
+                    <td><code>repo --version</code></td>
+                    <td>确认 repo ≥ 2.4，用来 init / sync AOSP 多仓库。</td>
+                  </tr>
+                  <tr>
+                    <td><code>unzip</code> / <code>zip</code></td>
+                    <td>解压或打包预编译产物、SDK 仓库。</td>
                   </tr>
                   <tr>
                     <td><code>rsync</code></td>
-                    <td>Soong 拷贝中间文件时报 <code>rsync: not found</code>。</td>
+                    <td>缺了以后 Soong 拷贝中间文件报 <code>rsync: not found</code>。</td>
                   </tr>
                   <tr>
                     <td><code>python3</code></td>
-                    <td><code>repo</code> 和部分 host 脚本无法运行。</td>
+                    <td><code>repo</code> 和部分 host 脚本依赖它。</td>
                   </tr>
                   <tr>
                     <td><code>zlib1g-dev</code> / <code>libssl-dev</code></td>
-                    <td>链接 host 工具时缺少压缩或 TLS 头文件。</td>
+                    <td>链接 host 工具时需要压缩或 TLS 头文件。</td>
                   </tr>
                   <tr>
                     <td><code>libx11-dev</code> / <code>libgl1-mesa-dev</code></td>
-                    <td>编译模拟器或图形相关 host 工具失败。</td>
+                    <td>编译模拟器或图形相关 host 工具。</td>
                   </tr>
                   <tr>
-                    <td><code>libc6-dev-i386</code> / <code>lib32z1-dev</code></td>
-                    <td>仅 x86_64 需要；缺了后 32 位 host 工具编不过。arm64 主机不要装。</td>
+                    <td><code>libc6-dev-i386</code></td>
+                    <td>仅 x86_64 需要。arm64 主机装会失败。</td>
                   </tr>
                   <tr>
                     <td><code>libncurses5</code></td>
-                    <td>预编译 clang 报 <code>libncurses.so.5</code> 找不到，编译在很低进度就停。</td>
+                    <td>预编译 clang 需要 <code>libncurses.so.5</code>，缺了编译很早就会停。</td>
                   </tr>
                   <tr>
                     <td><code>bc</code> / <code>libelf-dev</code> / <code>cpio</code></td>
-                    <td>编内核、ramdisk 或部分 native 模块失败。</td>
-                  </tr>
-                  <tr>
-                    <td><code>git-lfs</code></td>
-                    <td>部分仓库的大文件拉不下来，后面编译缺文件。</td>
+                    <td>编内核、ramdisk 或部分 native 模块。</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p>配置 Git 身份，否则 <code>repo init</code> 会直接拒绝：</p>
-            <pre><code>git config --global user.name "Your Name"
-git config --global user.email "you@example.com"
-git lfs install</code></pre>
-            <p>再安装 repo。Ubuntu 22.04+ 优先用发行版包；没有再手动安装：</p>
-            <pre><code>sudo apt install -y repo
-repo --version    # 应 &gt;= 2.4
 
-# 若 apt 没有 repo 包：
-mkdir -p ~/bin &amp;&amp; export PATH="$HOME/bin:$PATH"
-curl https://storage.googleapis.com/git-repo-downloads/repo &gt; ~/bin/repo
-chmod a+x ~/bin/repo
-echo 'export PATH="$HOME/bin:$PATH"' &gt;&gt; ~/.bashrc</code></pre>
-
-            <p><strong>9.4.5 下载 AOSP 源码</strong></p>
-            <p>使用第 9.4.2 节选定的分支名。下面以 Android 16 为例，Android 17 把分支换成 <code>android-17.0.0_r2</code>：</p>
+            <p><strong>9.4.3 下载源码并确认版本</strong></p>
+            <p>主路径编通用模拟器镜像即可，不必编 Pixel 真机，也不必编 Cuttlefish。下面以 Android 16 为例；Android 17 把 <code>-b</code> 换成 <code>android-17.0.0_r2</code>：</p>
             <pre><code>mkdir ~/aosp &amp;&amp; cd ~/aosp
 repo init -u https://android.googlesource.com/platform/manifest -b android-16.0.0_r4
-repo sync -j$(nproc)</code></pre>
+repo sync -j$(nproc)
 
-            <p><strong>9.4.6 编译 AOSP 源码生成镜像</strong></p>
-            <p>源码就绪后，才执行 <code>lunch</code> 和 <code>make</code>。目标按第 9.4.3 节的测试结果二选一：</p>
-            <pre><code>source ./build/envsetup.sh
-# 方案一：模拟器支持 arm64 镜像（原生编译）
-lunch aosp_cf_arm64_phone-userdebug
-
-# 方案二：模拟器不支持 arm64（交叉编译 x86_64）
-# lunch aosp_cf_x86_64_phone-userdebug
-
-# 若目标是 Android Studio 的 SDK 系统镜像，也可用：
-# lunch sdk_phone_x86_64-userdebug   # 或对应架构 / eng
-
-make -j$(nproc)    # 编译可能需要数小时</code></pre>
-
-            <p><strong>9.4.7 生成 SDK 仓库文件</strong></p>
-            <pre><code>make sdk_repo
-# arm64 主机产物在 out/host/linux-arm64/sdk/ 目录下
-# x86_64 主机产物在 out/host/linux-x86/sdk/ 目录下
-# sdk_phone 目标常见产物在 out/host/linux-x86/sdk/sdk_phone_x86_64/ 目录下
-# 包含 repo-sys-img.xml 和 system-images zip</code></pre>
-
-            <p><strong>9.4.8 导入 macOS Android Studio</strong></p>
-            <ol>
-              <li>从虚拟机复制 <code>out/host/linux-arm64/sdk/</code>（arm64 主机）或 <code>out/host/linux-x86/sdk/</code>（x86_64 主机）目录下的 <code>repo-sys-img.xml</code> 及相关文件到 macOS（可通过共享文件夹或 SCP）。</li>
-              <li>在 macOS Android Studio 中打开 <strong>SDK Manager → SDK Update Sites</strong>，添加该 <code>repo-sys-img.xml</code> 的本地路径，例如 <code>file:///path/to/repo-sys-img.xml</code>。</li>
-              <li>刷新后在 <strong>SDK Manager → System Images</strong> 中下载你编译的 userdebug 镜像，然后在 <strong>AVD Manager</strong> 中创建 AVD。</li>
-            </ol>
+repo info -o
+git -C .repo/manifests describe --tags --always
+ls build/release/flag_values/
+cat build/release/flag_values/trunk_staging/RELEASE_PLATFORM_VERSION_LAST_STABLE.textproto</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">命令</th><th style="width: 22rem;">应对上什么</th><th>怎么判断</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>repo init ... -b android-16.0.0_r4</code></td>
+                    <td>manifest 落到 Android 16 release 4</td>
+                    <td>分支名就是要编的系统版本。只做选择，还没拉齐所有仓库。</td>
+                  </tr>
+                  <tr>
+                    <td><code>repo sync -j$(nproc)</code></td>
+                    <td>各仓库 checkout 完成</td>
+                    <td>耗时长、占盘。中断后在同一目录再跑一次即可续传。</td>
+                  </tr>
+                  <tr>
+                    <td><code>repo info -o</code></td>
+                    <td><code>Manifest branch: refs/tags/android-16.0.0_r4</code></td>
+                    <td>必须等于 init 的 <code>-b</code>。对不上不要 lunch。</td>
+                  </tr>
+                  <tr>
+                    <td><code>git -C .repo/manifests describe --tags --always</code></td>
+                    <td><code>android-16.0.0_r4</code></td>
+                    <td>manifests 当前 tag。若变成 <code>main</code> / <code>master</code>，说明拉错树。</td>
+                  </tr>
+                  <tr>
+                    <td><code>ls build/release/flag_values/</code></td>
+                    <td>能看到 <code>trunk_staging</code>、<code>bp2a</code> 等目录</td>
+                    <td>后面 lunch 的中间那段（发行配置）从这里来。</td>
+                  </tr>
+                  <tr>
+                    <td><code>cat .../RELEASE_PLATFORM_VERSION_LAST_STABLE.textproto</code></td>
+                    <td><code>string_value: "16"</code></td>
+                    <td>Android 16 应对 <code>"16"</code>。没有 <code>trunk_staging</code> 目录时，改 cat 实际存在的那个，例如 <code>bp2a</code>。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <p class="text-muted small">
-              导入成功后，回到第 5.4 节验证 <code>adb root</code>，再安装 frida-server。
+              Android 16 起，<code>PLATFORM_VERSION</code> 不在 <code>build/make/core/version_defaults.mk</code> 里，
+              grep 那个文件没有输出是正常的。确认目录是 <code>~/aosp</code>，且 <code>repo info -o</code> 对得上再继续。
+            </p>
+            <p>主路径跳过本表。明确要编 Pixel 真机时，先记下代号和分支，再去第 9.4.4 节支线。<code>repo init -b</code> 用「当前对应 AOSP」（跟机子现在的大版本对齐），不要用出厂版本：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th>设备</th><th>代号</th><th>lunch 产品</th><th>出厂对应 AOSP</th><th>当前对应 AOSP</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>Pixel 7 Pro</td>
+                    <td><code>cheetah</code></td>
+                    <td><code>aosp_cheetah</code></td>
+                    <td><code>android-13.0.0_r84</code></td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 8a</td>
+                    <td><code>akita</code></td>
+                    <td><code>aosp_akita</code></td>
+                    <td><code>android-14.0.0_r75</code></td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 9 Pro</td>
+                    <td><code>caiman</code></td>
+                    <td><code>aosp_caiman</code></td>
+                    <td><code>android-14.0.0_r75</code></td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 9a</td>
+                    <td><code>tegu</code></td>
+                    <td><code>aosp_tegu</code></td>
+                    <td><code>android-15.0.0_r36</code></td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 10a</td>
+                    <td><code>stallion</code></td>
+                    <td><code>aosp_stallion</code></td>
+                    <td><code>android-16.0.0_r4</code></td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                  <tr>
+                    <td>Pixel 10 Pro</td>
+                    <td><code>blazer</code></td>
+                    <td><code>aosp_blazer</code></td>
+                    <td><code>android-16.0.0_r4</code></td>
+                    <td><code>android-17.0.0_r2</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              代号以真机 <code>ro.product.device</code> 为准，完整列表见
+              <a href="https://source.android.com/docs/setup/reference/build-numbers" target="_blank" rel="noopener noreferrer">Build numbers <i class="fas fa-external-link-alt"></i></a>。
+              产品名是 <code>aosp_&lt;代号&gt;</code>，跟编译主机是 arm64 还是 x86_64 无关。
+              <strong>这些是真机产品，不是模拟器。</strong>
+              <code>list_products</code> 里没有 <code>aosp_stallion</code> / <code>aosp_cheetah</code> 是正常的：
+              很多 tag（含 <code>android-16.0.0_r4</code>）只带 Cuttlefish / GSI / <code>sdk_phone*</code>，
+              Pixel 手机 device 树要到支持该机型的较新分支才出现（Pixel 10a / stallion 常见于 Android 17）。
+              本树若只有 <code>aosp_cheetah_car</code> 这类，那是车机变体，不能当 Pixel 7 Pro 手机刷。
             </p>
 
+            <p><strong>9.4.4 lunch 并编译</strong></p>
+            <p>主路径在 <code>~/aosp</code> 里执行。Apple Silicon + Ubuntu arm64、且 9.4.1 确认 macOS 模拟器能跑 arm64 时，编可导入 Studio 的 userdebug 镜像：</p>
+            <pre><code># 加载 lunch / list_products；新开终端必须再跑一次
+source ./build/envsetup.sh
+
+# 确认本树有 sdk_phone*（主路径要 sdk_phone64_arm64）
+list_products | grep -E '^sdk_phone'
+
+# 看发行配置列表；有 trunk_staging 就用它
+list_releases sdk_phone64_arm64
+
+# 产品 + 发行配置 + userdebug（才能 adb root）；不要 lunch aosp_cf_*
+lunch sdk_phone64_arm64 trunk_staging userdebug
+
+# 按 CPU 核数编译；8 核虚拟机首次大约 4-10 小时，编完同一终端再 make sdk_repo
+make -j$(nproc)
+
+# 同一终端、同一 lunch，编完立刻打 SDK 包（主路径必须做）
+make sdk_repo
+find out/host/linux-arm64/sdk -name 'repo-sys-img.xml'
+ls out/host/linux-arm64/sdk/
+
+# x86_64 主机改看 out/host/linux-x86/sdk/
+# 目录里应有 repo-sys-img.xml 和 system-images zip，没有就不要拷
+
+# --- 以下在 macOS ---
+# 从 Ubuntu 把 sdk/ 拉过来（路径按实际用户名改）
+scp -r user@&lt;Ubuntu虚拟机IP&gt;:~/aosp/out/host/linux-arm64/sdk ~/aosp-sdk
+
+# Android Studio：SDK Manager → SDK Update Sites
+# 添加本地仓库：file:///Users/&lt;你&gt;/aosp-sdk/repo-sys-img.xml
+# （若 xml 在子目录，用 find 找到的那条完整路径）
+# 刷新后 SDK Manager → System Images 安装这份 userdebug
+# 记下镜像 ID，下面 -k 换成它
+
+# -n AVD 名；-k 系统镜像（userdebug）；-d 只是外壳/屏幕档，不是 Pixel 真机
+# 换外壳改 -d pixel_8a 等；可用 ID：avdmanager list device | grep -i pixel
+avdmanager create avd -n AospUserdebug \
+  -k "&lt;SDK Manager 里刚装上的 userdebug 镜像 ID&gt;" \
+  -d pixel_7_pro --force
+
+# 启动上面这份 AVD（等同 Device Manager 点播放）
+emulator -avd AospUserdebug
+
+# 等到 adb 看见模拟器（不等于系统已完全开机）
+adb wait-for-device
+
+# 把 adbd 切成 root；仅 userdebug/eng 可用
+adb root
+
+# 确认是 uid=0(root)；若是 user 镜像，回到上面确认 lunch 是 userdebug
+adb shell id
+
+# 电脑上的 Frida CLI 版本必须和 frida-server 一致
+frida --version
+uname -m
+# 到 https://github.com/frida/frida/releases 下
+# frida-server-&lt;VERSION&gt;-android-arm64.xz（模拟器是 arm64 就用 android-arm64）
+
+xz -d frida-server-*-android-arm64.xz
+adb push frida-server-*-android-arm64 /data/local/tmp/frida-server
+adb shell chmod 755 /data/local/tmp/frida-server
+adb shell "/data/local/tmp/frida-server &amp;"
+adb shell "ps -A | grep frida-server"
+frida-ps -U -a</code></pre>
+            <p>其他情况只换产品名或发行配置，不要改操作顺序：</p>
+            <pre><code># 主机是 x86_64，或 Mac 模拟器跑不了 arm64
+# lunch sdk_phone64_x86_64 trunk_staging userdebug
+# 若 list_products 里没有 sdk_phone64_*，改用列表里的 sdk_phone_arm64 / sdk_phone_x86_64
+
+# 连字符写法等价
+# lunch sdk_phone64_arm64-trunk_staging-userdebug
+
+# list_releases 里没有 trunk_staging 时，改用列出的名字
+# lunch sdk_phone64_arm64 aosp_current userdebug
+
+# 支线：模拟器只在 Ubuntu 里 launch_cvd，不导入 macOS Studio
+# lunch aosp_cf_arm64_phone trunk_staging userdebug</code></pre>
+            <p><strong>主路径跳过。明确编 Pixel 真机时</strong>，产品名跟手机代号走，不跟编译主机架构走。
+              先确认 <code>list_products | grep aosp_cheetah</code>（或 <code>aosp_stallion</code>）真有这一行，没有就不要 lunch。
+              以 Pixel 7 Pro（<code>cheetah</code>）为例：</p>
+            <pre><code>adb shell getprop ro.product.device
+adb shell getprop ro.build.id
+adb shell getprop ro.build.version.release
+
+source ./build/envsetup.sh
+list_products | grep aosp_cheetah
+list_releases aosp_cheetah
+
+lunch aosp_cheetah trunk_staging userdebug
+make -j$(nproc)</code></pre>
+            <p>vendor 二进制必须和手机的 BUILD_ID 对齐，否则编得过也常无法正常开机。从
+              <a href="https://developers.google.com/android/drivers" target="_blank" rel="noopener noreferrer">Driver binaries <i class="fas fa-external-link-alt"></i></a>
+              下载对应包，在源码根目录解开后再 lunch：
+            </p>
+            <pre><code>tar -xzf google_devices-cheetah-*.tgz
+./extract-google_devices-cheetah.sh    # 阅读许可后输入 I ACCEPT
+ls vendor/google_devices/cheetah/proprietary/device-vendor.mk</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">命令</th><th>怎么选参数</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb shell getprop ro.product.device</code></td>
+                    <td>得到代号，例如 <code>cheetah</code>。lunch 产品就是 <code>aosp_</code> + 这个代号。刷到别的型号会变砖风险，不要混用。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb shell getprop ro.build.id</code></td>
+                    <td>得到 BUILD_ID，例如 <code>BP2A.250605.031.A2</code>。用来对 AOSP tag 和 vendor 包；前缀小写（<code>bp2a</code>）也可当发行配置，若 <code>list_releases</code> 里有的话。</td>
+                  </tr>
+                  <tr>
+                    <td><code>list_products | grep aosp_cheetah</code></td>
+                    <td>确认本树有这个产品。没有就说明当前 <code>repo init -b</code> 的分支还不支持这台机，换分支或换设备。</td>
+                  </tr>
+                  <tr>
+                    <td><code>list_releases aosp_cheetah</code></td>
+                    <td>发行配置仍以列表为准。有 <code>trunk_staging</code> 就用它；要对齐工厂镜像时，改用 BUILD_ID 前缀对应的名字（如 <code>bp2a</code>）。</td>
+                  </tr>
+                  <tr>
+                    <td><code>lunch aosp_cheetah trunk_staging userdebug</code></td>
+                    <td>三段：<code>aosp_&lt;代号&gt;</code> + 发行配置 + <code>userdebug</code>（Frida 需要 <code>adb root</code>）。不要写成 <code>aosp_cf_arm64_phone</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>extract-google_devices-cheetah.sh</code></td>
+                    <td>把 GPU / 基带 / 相机等闭源 blob 放进 <code>vendor/google_devices/&lt;代号&gt;/</code>。Cuttlefish 不需要这一步，Pixel 真机需要。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              把命令里的 <code>cheetah</code> 换成你的代号即可：Pixel 8a → <code>akita</code>，Pixel 9 Pro → <code>caiman</code>，
+              Pixel 9a → <code>tegu</code>，Pixel 10a → <code>stallion</code>，Pixel 10 Pro → <code>blazer</code>。
+              产物在 <code>out/target/product/&lt;代号&gt;/</code>，不是 Cuttlefish 的 sdk 目录；<code>make sdk_repo</code> 是给模拟器用的，刷 Pixel 不要走 9.4.5。
+            </p>
+            <p><strong>主路径要 Pixel 外壳时</strong>，仍然 lunch <code>sdk_phone64_arm64</code>，不要 lunch <code>aosp_cheetah</code> 这类真机产品。
+              Android Emulator 跑的是 Goldfish/Ranchu 虚拟硬件，跑不了 Tensor 真机镜像。
+              「Pixel 模拟器」= <strong>通用模拟器系统镜像</strong> + AVD 里选一个 Pixel 机型外观（屏幕、按键）。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 12rem;">你要跑在哪</th><th style="width: 22rem;">lunch 产品</th><th>Pixel 机型怎么选</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>主路径</strong>：macOS Android Studio 模拟器 + Frida</td>
+                    <td><code>sdk_phone64_arm64</code> 或 <code>sdk_phone64_x86_64</code>（以 <code>list_products</code> 为准）</td>
+                    <td>lunch 不写 Pixel 代号。机型用 <code>avdmanager create avd ... -d pixel_7_pro</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>支线：Cuttlefish 只在 Ubuntu 里 <code>launch_cvd</code></td>
+                    <td><code>aosp_cf_arm64_phone</code> / <code>aosp_cf_x86_64_phone</code></td>
+                    <td>没有 Pixel 皮肤，不能导入 macOS Device Manager。</td>
+                  </tr>
+                  <tr>
+                    <td>支线：Pixel 真机（主路径不需要）</td>
+                    <td><code>aosp_&lt;代号&gt;</code>，如 <code>aosp_cheetah</code></td>
+                    <td>代号必须等于真机 <code>ro.product.device</code>，还要 vendor 包。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>Cuttlefish 和 Android Studio「Pixel 10a 模拟器」不是同一套东西</strong></p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 11rem;"></th><th>支线：Cuttlefish（<code>aosp_cf_arm64_phone</code>）</th><th><strong>主路径</strong>：Studio AVD（<code>sdk_phone64_arm64</code>）</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>是什么</td>
+                    <td>AOSP 官方虚拟机（crosvm/QEMU + virtio），给源码树和 CI 用</td>
+                    <td>Android Emulator（Goldfish/Ranchu），给 App 开发 GUI 用</td>
+                  </tr>
+                  <tr>
+                    <td>像不像 Pixel 10a</td>
+                    <td>不像。通用手机，没有 Pixel 外壳、没有 Tensor</td>
+                    <td>只是皮肤：屏幕尺寸/按键像 10a，SoC 仍是模拟器，不是 stallion 真机</td>
+                  </tr>
+                  <tr>
+                    <td>怎么启动</td>
+                    <td><code>launch_cvd</code> / <code>cvd start</code>，通常在 Linux 上，不进 Device Manager</td>
+                    <td>Android Studio / <code>emulator -avd Pixel10a</code></td>
+                  </tr>
+                  <tr>
+                    <td>lunch</td>
+                    <td><code>aosp_cf_arm64_phone trunk_staging userdebug</code></td>
+                    <td><code>sdk_phone64_arm64 trunk_staging userdebug</code>，再 <code>-d pixel_10a</code></td>
+                  </tr>
+                  <tr>
+                    <td>和你这台 Ubuntu arm64 的关系</td>
+                    <td>编完就在这台虚拟机里跑，不要导入 Studio</td>
+                    <td>必须 <code>make sdk_repo</code> 再拷到 macOS Android Studio</td>
+                  </tr>
+                  <tr>
+                    <td>adb root / Frida</td>
+                    <td>userdebug 默认可 <code>adb root</code>，适合推 frida-server</td>
+                    <td>自己编的 userdebug 可以；Studio 默认 Play 镜像多为 user，Frida 常失败</td>
+                  </tr>
+                  <tr>
+                    <td>Play 商店 / 相机皮肤</td>
+                    <td>纯 AOSP，一般没有 Play</td>
+                    <td>可用 <code>google_apis_playstore</code> 镜像；相机、指纹仍是模拟的</td>
+                  </tr>
+                  <tr>
+                    <td>什么时候选</td>
+                    <td>支线：虚拟机只在 Ubuntu 里跑</td>
+                    <td><strong>主路径</strong>：Ubuntu 编译，macOS 上看窗口并装 frida-server</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong><code>aosp_cf_arm64_phone</code> 编出来的镜像不能当 macOS 模拟器直接开</strong></p>
+            <p>Google 官方只支持在 Linux + KVM 上跑 Cuttlefish。<code>lunch aosp_cf_arm64_phone</code> 在 Ubuntu arm64 上编出两套东西：Android 客户机镜像（virtio，给 crosvm 用）和 Linux 主机工具（<code>out/host/linux-arm64/cvd-host_package.tar.gz</code> 里的 <code>launch_cvd</code> / crosvm）。后者是 Linux ELF，macOS 执行不了；前者也不是 Android Studio AVD 的 Goldfish 格式，不能丢进 Device Manager。</p>
+            <p>正确用法：<strong>还在 Ubuntu 虚拟机里启动</strong>，macOS 只连 adb / 浏览器。先在 Ubuntu 上装主机包并确认 KVM（只需一次）：</p>
+            <pre><code>ls /dev/kvm
+# 没有 /dev/kvm 就先给虚拟机打开嵌套虚拟化，再重启 Ubuntu
+
+sudo apt install -y git devscripts equivs config-package-dev debhelper-compat golang curl
+git clone https://github.com/google/android-cuttlefish
+cd android-cuttlefish
+tools/buildutils/build_packages.sh
+sudo dpkg -i ./cuttlefish-base_*_*64.deb || sudo apt-get install -f
+sudo dpkg -i ./cuttlefish-user_*_*64.deb || sudo apt-get install -f
+sudo usermod -aG kvm,cvdnetwork,render $USER
+sudo reboot</code></pre>
+            <p>编完、reboot 之后，仍在 Ubuntu 的 AOSP 树里启动：</p>
+            <pre><code>source build/envsetup.sh
+lunch aosp_cf_arm64_phone trunk_staging userdebug
+launch_cvd --daemon
+# 较新的树也可以：cvd start
+
+adb devices
+# 画面在浏览器：https://localhost:8443</code></pre>
+            <p>也可以不依赖 envsetup，把主机包和镜像解到同一目录再启动（产物都在本机构建输出里）：</p>
+            <pre><code>mkdir -p ~/cf &amp;&amp; cd ~/cf
+tar -xvf $ANDROID_BUILD_TOP/out/host/linux-arm64/cvd-host_package.tar.gz
+# 镜像一般在 out/target/product/vsoc_arm64* ；zip 名以本树为准
+unzip $ANDROID_BUILD_TOP/out/target/product/vsoc_arm64*/aosp_cf_arm64_phone-img-*.zip
+HOME=$PWD ./bin/launch_cvd --daemon</code></pre>
+            <p>macOS 上用 SSH 把 Ubuntu 的 adb（首实例默认 <code>6520</code>）和 WebRTC（<code>8443</code>）转过来：</p>
+            <pre><code># 在 macOS 终端
+ssh -L 6520:127.0.0.1:6520 -L 8443:127.0.0.1:8443 user@&lt;Ubuntu虚拟机IP&gt;
+adb connect 127.0.0.1:6520
+adb root
+adb devices
+# 浏览器打开 https://localhost:8443 看 Cuttlefish 画面（自签证书，选继续访问）</code></pre>
+            <p class="small text-muted mb-2">怎么选路：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 14rem;">你想怎样用</th><th>做法</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>主路径</strong>：Mac 上看窗口 + Frida</td>
+                    <td>Ubuntu 里 lunch <code>sdk_phone64_arm64</code>，<code>make sdk_repo</code> 后导入 Studio（9.4.5 / 9.4.6）。不要用 <code>aosp_cf_*</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>支线：只在 Ubuntu 里跑虚拟机</td>
+                    <td>才 lunch <code>aosp_cf_arm64_phone</code>，<code>launch_cvd</code> 留在 Ubuntu。Mac 只 <code>adb connect</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>把 CF 镜像拷进 macOS 当 AVD</td>
+                    <td>不行。Linux 的 <code>cvd-host_package</code> 在 Darwin 上跑不起来，Studio 也不认这套 img。</td>
+                  </tr>
+                  <tr>
+                    <td>网上说的「Cuttlefish on Mac」</td>
+                    <td>Meta 2026 年发过实验补丁（QEMU + HVF），要另编 Darwin 主机包，不是 AOSP 官方路径，主路径不要走。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>先看本机有哪些 Pixel 设备定义，以及本树有哪些模拟器产品：</p>
+            <pre><code>avdmanager list device | grep -i pixel
+source ./build/envsetup.sh
+list_products | grep -E '^sdk_phone'
+list_releases sdk_phone64_arm64</code></pre>
+            <p>主路径的 lunch / make 已在上面做过。导入 SDK 后（见 9.4.5 / 9.4.6），只在创建 AVD 时加 Pixel 设备 ID：</p>
+            <pre><code># -k 用 9.4.6 导入后 SDK Manager 里那条 userdebug 镜像，不要用 google_apis Play 镜像
+avdmanager create avd -n AospUserdebug \
+  -k "&lt;SDK Manager 里刚装上的 userdebug 镜像 ID&gt;" \
+  -d pixel_7_pro --force
+emulator -avd AospUserdebug</code></pre>
+            <p>不想自己编译时，直接下官方镜像（通常不是 userdebug，Frida 可能拿不到 <code>adb root</code>，主路径不要用这条凑合）：</p>
+            <pre><code># 官方镜像（通常不是 userdebug，Frida 可能拿不到 adb root）
+sdkmanager --install "system-images;android-35;google_apis;arm64-v8a"
+avdmanager create avd -n Pixel7Pro_API35 \
+  -k "system-images;android-35;google_apis;arm64-v8a" \
+  -d pixel_7_pro --force
+emulator -avd Pixel7Pro_API35</code></pre>
+            <p class="small text-muted mb-2">命令说明：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">命令</th><th>怎么选参数</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>avdmanager list device | grep -i pixel</code></td>
+                    <td>列出设备 ID：<code>pixel_7</code>、<code>pixel_7_pro</code>、<code>pixel_8a</code>、<code>pixel_9_pro</code> 等。这只影响外观和分辨率，不编译 Tensor 镜像。</td>
+                  </tr>
+                  <tr>
+                    <td><code>list_products | grep sdk_phone</code></td>
+                    <td>模拟器产品以本树为准。常见是 <code>sdk_phone64_arm64</code>（arm64 主机）或 <code>sdk_phone64_x86_64</code>（x86_64 主机）。</td>
+                  </tr>
+                  <tr>
+                    <td><code>lunch sdk_phone64_arm64 trunk_staging userdebug</code></td>
+                    <td>三段仍是产品 + 发行配置 + 变体。产品跟<strong>编译主机架构</strong>走，不跟 Pixel 型号走。</td>
+                  </tr>
+                  <tr>
+                    <td><code>avdmanager create avd ... -d pixel_7_pro</code></td>
+                    <td><code>-k</code> 是系统镜像，<code>-d</code> 才是 Pixel 机型。换 Pixel 8a 只改 <code>-d pixel_8a</code>，不要改成 <code>lunch aosp_akita</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>官方 <code>google_apis</code> 镜像</td>
+                    <td>省事，但多为 <code>user</code>，<code>adb root</code> 经常失败。Frida 要 Root 时优先自己编 <code>sdk_phone*</code> userdebug。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              x86_64 主机把上面的 <code>arm64</code> / <code>arm64-v8a</code> 换成 <code>x86_64</code>。
+              Cuttlefish（<code>aosp_cf_*</code>）用 <code>launch_cvd</code> 启动，不要拿去 <code>avdmanager</code>。
+            </p>
+            <p><strong>除了 Pixel，AVD 还有哪些设备类型</strong></p>
+            <p>
+              <code>-d</code> 的设备定义按形态分，不只有手机。先列出本机 SDK 里实际有的 ID（随 SDK 版本增减）：
+            </p>
+            <pre><code>avdmanager list device -c
+avdmanager list device | grep -iE 'tablet|fold|tv|wear|auto|desktop|xr|nexus'
+sdkmanager --list | grep system-images
+list_products | grep -E 'sdk_|aosp_cf_'</code></pre>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 8rem;">形态</th><th style="width: 18rem;">常见 AVD <code>-d</code></th><th style="width: 16rem;">系统镜像 tag（<code>-k</code>）</th><th>lunch / 说明</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>手机</td>
+                    <td><code>pixel_7_pro</code>、<code>pixel_8a</code>、<code>Nexus 5</code>、<code>small_phone</code></td>
+                    <td><code>google_apis</code> / <code>google_apis_playstore</code></td>
+                    <td><code>sdk_phone64_arm64</code> 或 <code>aosp_cf_*_phone</code></td>
+                  </tr>
+                  <tr>
+                    <td>平板</td>
+                    <td><code>pixel_tablet</code>、<code>Nexus 10</code>、<code>7in WSVGA (Tablet)</code></td>
+                    <td>同上，用平板设备定义</td>
+                    <td><code>sdk_tablet_arm64</code> / <code>sdk_tablet_x86_64</code>（以 <code>list_products</code> 为准）</td>
+                  </tr>
+                  <tr>
+                    <td>折叠屏</td>
+                    <td><code>pixel_fold</code>、<code>pixel_9_pro_fold</code>、<code>pixel_10_pro_fold</code></td>
+                    <td>手机/平板类 <code>google_apis</code></td>
+                    <td>仍用 <code>sdk_phone*</code>；<code>-d</code> 选 fold，模拟器才有铰链/折叠姿态</td>
+                  </tr>
+                  <tr>
+                    <td>Wear</td>
+                    <td><code>wear_round</code>、<code>wear_square</code>、<code>wearos_large_round</code></td>
+                    <td><code>android-wear</code></td>
+                    <td>必须配 Wear 镜像，不能拿手机 <code>google_apis</code> 硬套</td>
+                  </tr>
+                  <tr>
+                    <td>TV</td>
+                    <td><code>tv_720p</code>、<code>tv_1080p</code>、<code>tv_4k</code></td>
+                    <td><code>android-tv</code> / <code>google-tv</code></td>
+                    <td>无触摸、用 D-pad。Cuttlefish 也有 TV/auto 变体时看 <code>list_products</code></td>
+                  </tr>
+                  <tr>
+                    <td>车机</td>
+                    <td><code>automotive_1024p_landscape</code>、<code>automotive_ultrawide</code></td>
+                    <td><code>android-automotive</code></td>
+                    <td><code>sdk_car_*</code> 或 <code>aosp_cf_arm64_auto</code></td>
+                  </tr>
+                  <tr>
+                    <td>桌面</td>
+                    <td><code>desktop_medium</code>、<code>desktop_large</code></td>
+                    <td><code>android-desktop</code></td>
+                    <td>大屏窗口化桌面，不是手机皮肤</td>
+                  </tr>
+                  <tr>
+                    <td>XR</td>
+                    <td><code>xr_headset</code> 等（视 SDK）</td>
+                    <td><code>android-xr</code></td>
+                    <td>头显/眼镜形态，本机没有就不要写这个 <code>-d</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>Pixel 和 Nexus 有什么区别</strong></p>
+            <p>
+              两者都是 Google 的 AOSP 参考机，不是三星那种带厂商套件的机。
+              Nexus 是 2010–2016 年的老产品线，Pixel 从 2016 年起接替它，现在编 AOSP、刷机、做 Frida 都用 Pixel。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 10rem;"></th><th>Nexus</th><th>Pixel</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>年代</td>
+                    <td>2010–2016（Nexus One 到 Nexus 6P / Nexus 9）</td>
+                    <td>2016 至今（Pixel、Pixel 2 … Pixel 10）</td>
+                  </tr>
+                  <tr>
+                    <td>谁造</td>
+                    <td>Google 设计，HTC / 三星 / LG / 华为 / 摩托罗拉代工</td>
+                    <td>Google 自有品牌；后期自研 Tensor 芯片</td>
+                  </tr>
+                  <tr>
+                    <td>AOSP 角色</td>
+                    <td>当年的官方开发机，纯净 Android</td>
+                    <td>现在的官方开发机；AOSP 文档里的 <code>aosp_husky</code> 这类产品都是 Pixel</td>
+                  </tr>
+                  <tr>
+                    <td>模拟器 <code>-d</code></td>
+                    <td><code>Nexus 5</code>、<code>Nexus 6P</code>、<code>Nexus 10</code>：老屏幕尺寸和按键布局</td>
+                    <td><code>pixel_7_pro</code>、<code>pixel_8a</code>：当前机型的分辨率、刘海、折叠等</td>
+                  </tr>
+                  <tr>
+                    <td>lunch 真机产品</td>
+                    <td>旧分支才有，如 Nexus 5 = <code>aosp_hammerhead</code>、Nexus 6P = <code>aosp_angler</code></td>
+                    <td>当前树：<code>aosp_cheetah</code>、<code>aosp_akita</code>、<code>aosp_caiman</code> …</td>
+                  </tr>
+                  <tr>
+                    <td>Android 16/17</td>
+                    <td>硬件和 device 树都已退出，新 tag 编不出可刷的 Nexus 镜像</td>
+                    <td>官方支持。要刷真机就用 Pixel</td>
+                  </tr>
+                  <tr>
+                    <td>对 Frida 的意义</td>
+                    <td>模拟器里只是一块小屏皮肤，没有新机特性</td>
+                    <td>模拟器用 Pixel 皮肤即可；真机测试买/刷 Pixel，不要找 Nexus</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              在 Android Emulator 里，<code>-d Nexus 5</code> 和 <code>-d pixel_7_pro</code> <strong>系统镜像是同一类</strong>
+              （<code>sdk_phone*</code> / <code>google_apis</code>），差别只是皮肤和屏幕。
+              不会因为选了 Nexus 就编出 Nexus 5 的高通镜像，也不会因为选了 Pixel 就编出 Tensor 镜像。
+            </p>
+            <p>例子：平板和车机只改形态对应的产品和 <code>-d</code>，发行配置、变体仍然按 <code>list_releases</code> + <code>userdebug</code>：</p>
+            <pre><code># 平板 AVD
+list_products | grep sdk_tablet
+lunch sdk_tablet_arm64 trunk_staging userdebug
+avdmanager create avd -n PixelTablet -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_tablet
+
+# 车机（Cuttlefish）
+list_products | grep auto
+lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
+            <p class="text-muted small">
+              <strong>AOSP 里没有三星 / 小米 / OPPO 的 lunch 产品。</strong>
+              那些机型不能从 AOSP 直接编出可刷机镜像。模拟器里若出现类似名称，多半只是第三方皮肤，系统镜像仍是通用 <code>google_apis</code>。
+              形态、镜像 tag、<code>-d</code> 必须匹配：手机镜像 + Wear 设备定义会启动失败。
+            </p>
+            <p class="small text-muted mb-2">这三条 lunch 各决定一件事：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 8rem;">段</th><th style="width: 16rem;">例子</th><th>决定什么</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>产品</td>
+                    <td><code>aosp_cf_arm64_phone</code></td>
+                    <td>编哪种设备镜像。</td>
+                  </tr>
+                  <tr>
+                    <td>发行配置</td>
+                    <td><code>trunk_staging</code></td>
+                    <td>打开哪些功能开关。不是 git 分支名。</td>
+                  </tr>
+                  <tr>
+                    <td>变体</td>
+                    <td><code>userdebug</code></td>
+                    <td>能不能 <code>adb root</code>。Frida 用这个，不要用 <code>user</code>。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>为什么主路径是 <code>sdk_phone64_arm64</code></strong></p>
+            <p>
+              拆开读：<code>sdk_phone</code> = Android Emulator（Goldfish/Ranchu）系统镜像，编完可以 <code>make sdk_repo</code> 导入 macOS Studio；
+              <code>64</code> = 64 位；<code>arm64</code> = 镜像架构，必须和 9.4.1 的 <code>uname -m</code> 以及 Mac 上能跑的 AVD 架构一致。
+              变体用 <code>userdebug</code> 才能 <code>adb root</code>，再装 frida-server。
+              不要编 Pixel 真机产品（如 <code>aosp_husky</code>）；也不要用 <code>aosp_cf_*</code>，那套进不了 macOS 模拟器。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">9.4.1 的结果</th><th>产品名</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>主路径</strong>：<code>uname -m</code> 是 <code>aarch64</code>，且官方 arm64 AVD 能开机</td>
+                    <td><code>sdk_phone64_arm64</code>（以 <code>list_products</code> 为准）</td>
+                  </tr>
+                  <tr>
+                    <td>主机是 <code>x86_64</code>，或 Mac 上 arm64 AVD 起不来</td>
+                    <td><code>sdk_phone64_x86_64</code></td>
+                  </tr>
+                  <tr>
+                    <td>支线：只在 Ubuntu 里 <code>launch_cvd</code></td>
+                    <td><code>aosp_cf_arm64_phone</code> / <code>aosp_cf_x86_64_phone</code></td>
+                  </tr>
+                  <tr>
+                    <td>支线：明确要刷 Pixel 真机</td>
+                    <td><code>aosp_&lt;代号&gt;</code>，例如 <code>aosp_cheetah</code>。跟编译主机架构无关，必须和 <code>ro.product.device</code> 一致。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">
+              产品名以 <code>list_products</code> 为准。不要选 <code>*_hwasan</code> / <code>*_fullmte</code> /
+              <code>*_vendor</code> / <code>*_pgagnostic</code>；
+              <code>aosp_cf_arm64_only_phone</code> 没有 32 位兼容层，一般也不用先碰。
+            </p>
+            <p><strong><code>trunk_staging</code> 从哪来</strong></p>
+            <p>
+              它来自刚才的 <code>list_releases sdk_phone64_arm64</code>，对应文件
+              <code>build/release/release_configs/trunk_staging.textproto</code>。
+              主路径 combo 就是 <code>sdk_phone64_arm64-trunk_staging-userdebug</code>。
+              只写产品名时 lunch 也会默认 <code>trunk_staging</code>，但变体会变成 <code>eng</code>，不是 <code>userdebug</code>。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 14rem;">名字</th><th>什么时候用</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>trunk_staging</code></td>
+                    <td>日常开发。列表里有它就用它。</td>
+                  </tr>
+                  <tr>
+                    <td><code>aosp_current</code></td>
+                    <td>想更接近当前对外 AOSP 快照。官方文档示例常用它。</td>
+                  </tr>
+                  <tr>
+                    <td><code>cp4a</code> / <code>bp2a</code> / <code>ap2a</code></td>
+                    <td>季度列车。只有列表没有 <code>trunk_staging</code> 时才改用列表里的名字。</td>
+                  </tr>
+                  <tr>
+                    <td><code>mainline_*</code></td>
+                    <td>Mainline 月度配置，不要用来编主路径的 <code>sdk_phone*</code> 或 Cuttlefish 手机镜像。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="small text-muted mb-2">lunch / make 开始时常见现象：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 22rem;">现象</th><th>处理</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>TARGET_PRODUCT=sdk_phone64_arm64</code> 且 <code>TARGET_BUILD_VARIANT=userdebug</code></td>
+                    <td>lunch 成功。下面 user / userdebug / eng 那段是 AOSP 自带说明，你已经选了 userdebug。等 <code>make</code> 跑完，不要 Ctrl-C。</td>
+                  </tr>
+                  <tr>
+                    <td><code>PLATFORM_VERSION=DEV</code></td>
+                    <td><code>trunk_staging</code> 开发树正常，不是编失败。</td>
+                  </tr>
+                  <tr>
+                    <td><code>*.ninja is missing, regenerating</code></td>
+                    <td>第一次编或刚换 lunch，Soong 在画构建图。正常，过一会儿才开始编文件。</td>
+                  </tr>
+                  <tr>
+                    <td><code>Invalid lunch combo: sdk_phone64_arm64-userdebug</code>（或 <code>aosp_cf_arm64_phone-userdebug</code>）</td>
+                    <td>少了发行配置。改成三段：<code>lunch sdk_phone64_arm64 trunk_staging userdebug</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>No release config found for TARGET_RELEASE</code></td>
+                    <td>这个名字在当前分支不存在。看 <code>list_releases</code>，换成列出的配置。</td>
+                  </tr>
+                  <tr>
+                    <td><code>Build sandboxing disabled due to nsjail error</code></td>
+                    <td>虚拟机里常见，只是关掉构建沙箱，可以继续。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p><strong>9.4.5 生成 SDK 仓库文件</strong></p>
+            <p>主路径编完必须跑这一步，否则 macOS Studio 拿不到 userdebug 系统镜像。Cuttlefish / Pixel 真机不要跑。</p>
+            <pre><code>make sdk_repo</code></pre>
+            <p class="small text-muted mb-2">产物位置：</p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 16rem;">主机</th><th>目录</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>arm64</td>
+                    <td><code>out/host/linux-arm64/sdk/</code></td>
+                  </tr>
+                  <tr>
+                    <td>x86_64</td>
+                    <td><code>out/host/linux-x86/sdk/</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>sdk_phone</code> 目标</td>
+                    <td>常见在 <code>out/host/linux-x86/sdk/sdk_phone_x86_64/</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-muted small">目录里应有 <code>repo-sys-img.xml</code> 和 system-images zip。</p>
+
+            <p><strong>9.4.6 导入 macOS Android Studio</strong></p>
+            <ol>
+              <li>从虚拟机复制上一节的 <code>sdk/</code> 目录（含 <code>repo-sys-img.xml</code>）到 macOS，可用共享文件夹或 SCP。</li>
+              <li>Android Studio 打开 <strong>SDK Manager → SDK Update Sites</strong>，添加本地路径，例如 <code>file:///path/to/repo-sys-img.xml</code>。</li>
+              <li>刷新后在 <strong>SDK Manager → System Images</strong> 下载这份 userdebug 镜像，再在 <strong>AVD Manager</strong> 里创建 AVD。</li>
+            </ol>
+            <p class="text-muted small">
+              导入成功后，在 macOS 上启动这份 userdebug AVD，回到第 5.4 节验证 <code>adb root</code>，再按第 6 节安装 frida-server。
+              这就是主路径的终点：Ubuntu 只负责编译，模拟器和 Frida 都在 macOS 上跑。
+            </p>
             <div class="alert alert-secondary mb-0" role="note">
               <strong>收尾：</strong>实验结束停止 Hook 和 frida-server，断开 Wi-Fi 代理，并从测试设备移除测试 CA。
               导出日志前脱敏 Token、Cookie 和个人数据。官方参考：
