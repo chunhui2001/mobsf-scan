@@ -1375,7 +1375,7 @@ list_releases sdk_phone64_arm64
 # 产品 + 发行配置 + userdebug（才能 adb root）；不要 lunch aosp_cf_*
 lunch sdk_phone64_arm64 trunk_staging userdebug
 
-# 按 CPU 核数编译；8 核虚拟机首次大约 4-10 小时，编完同一终端再 make sdk_repo
+# 按 CPU 核数编译。12 核/32GB 虚拟机首次全量大约 3-7 小时；写满盘后续编常见 1-4 小时。编完同一终端再 make sdk_repo（约 20-60 分钟）
 make -j$(nproc)
 
 # 同一终端、同一 lunch，编完立刻打 SDK 包（主路径必须做）
@@ -1924,6 +1924,10 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
                   <tr>
                     <td><code>Build sandboxing disabled due to nsjail error</code></td>
                     <td>虚拟机里常见，只是关掉构建沙箱，可以继续。</td>
+                  </tr>
+                  <tr>
+                    <td><code>Killed</code> / <code>exit=137</code> / <code>soong bootstrap failed</code></td>
+                    <td>OOM。soong 扫 Android.bp 很吃内存。把虚拟机加到 40GB 并加 swap 后，同一 lunch 再 <code>make -j$(nproc)</code>。不要 <code>rm -rf out</code>。</td>
                   </tr>
                 </tbody>
               </table>
