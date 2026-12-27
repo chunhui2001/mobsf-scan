@@ -864,6 +864,7 @@ frida -U com.example.app -l okhttp_log.js</code></pre>
                   <tr><th>找不到进程或 Hook 不触发</th><td>核对包名、App 是否真正在运行，以及 HTTP 库和 Hook 点是否匹配。</td></tr>
                   <tr><th>未越狱 iOS 设备</th><td>frida-server 不适用；改用 Gadget 或使用受支持的自动化动态分析环境。</td></tr>
                   <tr><th><code>pip</code> 报 google-adk / openai-agents 与 websockets 13.1 冲突</th><td>Frida 装进了混用 Python。改用独立 venv；不要把该环境的 <code>websockets</code> 升到 15.x。用 <code>which python</code> 和 <code>frida --version</code> 确认在 venv 内。</td></tr>
+                  <tr><th><code>unknown target "emu_img_zip"</code></th><td>linux-arm64 主机上 soong_ui 会强制 <code>SOONG_ONLY=true</code>，<code>--no-soong-only</code> 无效。按 9.4.5 用 <code>mk_qemu_image.sh</code> / <code>mk_combined_img.py</code> 转分区再 zip。不要 <code>rm -rf out</code>。</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1389,36 +1390,127 @@ list_releases sdk_phone64_arm64
 # 产品 + 发行配置 + userdebug（才能 adb root）；不要 lunch aosp_cf_*
 lunch sdk_phone64_arm64 trunk_staging userdebug
 
-# 按 CPU 核数编译。12 核/32GB 虚拟机首次全量大约 3-7 小时；写满盘后续编常见 1-4 小时。编完同一终端再 make sdk_repo（约 20-60 分钟）
+# 按 CPU 核数编译。12 核/32GB 虚拟机首次全量大约 3-7 小时；写满盘后续编常见 1-4 小时。
 $ make -j$(nproc)
 > #### build completed successfully (14:50:57 (hh:mm:ss)) ####
 
-# 同一终端、同一 lunch，编完立刻打 SDK 包（主路径必须做）
-make sdk_repo
-find out/host/linux-arm64/sdk -name 'repo-sys-img.xml'
-ls out/host/linux-arm64/sdk/
+# Android 13+：soong-only 编完没有 *-qemu.img，那是正常的。不要 make sdk_repo。不要 rm -rf out。
+# linux-arm64 主机会强制 SOONG_ONLY=true，--no-soong-only / emu_img_zip 无效。
+# 产物目录是 emu64a（不要 generic_arm64 / vsoc_arm64）。
+# 把下面存成 ~/aosp/pack_avd.sh 后执行。OUT 必须用绝对路径，否则 cd emulator 后 zip 会失败。
+$ cat &gt; ~/aosp/pack_avd.sh &lt;&lt;'EOF'
+#!/bin/bash
+set -euo pipefail
+cd ~/aosp
+OUT="$PWD/out/target/product/emu64a"
+export SGDISK="$PWD/out/host/linux-arm64/bin/sgdisk"
+export SIMG2IMG="$PWD/out/host/linux-arm64/bin/simg2img"
+export PATH="$PWD/out/host/linux-arm64/bin:$PATH"
+log() { echo "$(date +%H:%M:%S) $*"; }
 
-# x86_64 主机改看 out/host/linux-x86/sdk/
-# 目录里应有 repo-sys-img.xml 和 system-images zip，没有就不要拷
+log "vendor-qemu.img"
+device/generic/goldfish/build/tools/mk_qemu_image.sh "$OUT/vendor.img"
+ls -lh "$OUT/vendor-qemu.img"
+
+log "system-qemu-config.txt"
+printf "%s vbmeta 1\n%s super 2\n" "$OUT/vbmeta.img" "$OUT/super.img" &gt; "$OUT/system-qemu-config.txt"
+cat "$OUT/system-qemu-config.txt"
+
+log "system-qemu.img (from vbmeta+super)"
+python3 device/generic/goldfish/build/tools/mk_combined_img.py -i "$OUT/system-qemu-config.txt" -o "$OUT/system-qemu.img"
+ls -lh "$OUT/system-qemu.img"
+
+log "ramdisk-qemu.img from vendor_ramdisk.img (no ramdisk.img in soong-only out)"
+cp -f "$OUT/vendor_ramdisk.img" "$OUT/ramdisk-qemu.img"
+ls -lh "$OUT/ramdisk-qemu.img"
+
+ABI=arm64-v8a
+DST="$OUT/emulator/$ABI"
+rm -rf "$DST"
+mkdir -p "$DST"
+cp -f "$OUT/system-qemu.img" "$DST/system.img"
+cp -f "$OUT/ramdisk-qemu.img" "$DST/ramdisk.img"
+cp -f "$OUT/vendor-qemu.img" "$DST/vendor.img"
+for f in advancedFeatures.ini kernel-ranchu kernel_cmdline.txt encryptionkey.img userdata.img config.ini; do
+  [ -e "$OUT/$f" ] &amp;&amp; cp -f "$OUT/$f" "$DST/"
+done
+cp -f "$OUT/system/build.prop" "$DST/build.prop"
+cat &gt; "$DST/source.properties" &lt;&lt;PROP
+Pkg.Desc=AOSP userdebug System Image API 37
+Pkg.Revision=1
+AndroidVersion.ApiLevel=37
+SystemImage.Abi=arm64-v8a
+SystemImage.TagId=aosp_userdebug
+SystemImage.TagDisplay=AOSP userdebug
+PROP
+
+log "zip"
+( cd "$OUT/emulator" &amp;&amp; zip -r -0 "$OUT/sdk-repo-linux-system-images-eng.$USER.zip" "$ABI" )
+ls -lh "$OUT/sdk-repo-linux-system-images-eng.$USER.zip"
+unzip -l "$OUT/sdk-repo-linux-system-images-eng.$USER.zip" | head -40
+log "done"
+EOF
+
+$ chmod +x ~/aosp/pack_avd.sh
+$ ~/aosp/pack_avd.sh
+
+> 06:25:31 vendor-qemu.img
+> -rw-rw-r-- 1 keesh keesh 83M ... vendor-qemu.img
+> 06:25:34 system-qemu.img (from vbmeta+super)
+> -rw-rw-r-- 1 keesh keesh 2.6G ... system-qemu.img
+> 06:25:41 zip
+> -rw-rw-r-- 1 keesh keesh 3.3G ... sdk-repo-linux-system-images-eng.keesh.zip
+> done
+
+# 不解压 zip，只看包内 source.properties（确认 ApiLevel，用来决定 android-XX）
+# 显示文件路径
+$ unzip -l ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip | grep source.properties
+
+# 查看文件内容
+$ unzip -p ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip arm64-v8a/source.properties
+
+> Pkg.Desc=AOSP userdebug System Image API 37
+> Pkg.Revision=1
+> AndroidVersion.ApiLevel=37
+> SystemImage.Abi=arm64-v8a
+> SystemImage.TagId=aosp_userdebug
+> SystemImage.TagDisplay=AOSP userdebug
 
 # --- 以下在 macOS ---
-# 从 Ubuntu 把 sdk/ 拉过来（路径按实际用户名改）
-scp -r user@&lt;Ubuntu虚拟机IP&gt;:~/aosp/out/host/linux-arm64/sdk ~/aosp-sdk
+# 只拉这个 zip（约 3.3G），不要 scp 整个 sdk-repo/
+$ scp user@&lt;Ubuntu虚拟机IP&gt;:~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip ~/aosp-sysimg.zip
 
-# Android Studio：SDK Manager → SDK Update Sites
-# 添加本地仓库：file:///Users/&lt;你&gt;/aosp-sdk/repo-sys-img.xml
-# （若 xml 在子目录，用 find 找到的那条完整路径）
-# 刷新后 SDK Manager → System Images 安装这份 userdebug
-# 记下镜像 ID，下面 -k 换成它
+# 解压进本机 SDK。android-XX 以 zip 内 source.properties 为准（本树 37）。
+$ mkdir -p "$ANDROID_HOME/system-images/android-37/aosp_userdebug"
+$ unzip -o ~/aosp-sysimg.zip -d "$ANDROID_HOME/system-images/android-37/aosp_userdebug"
+# 目录里应有 arm64-v8a/system.img
+# 下面 -k 用 system-images;android-37;aosp_userdebug;arm64-v8a
 
 # -n AVD 名；-k 系统镜像（userdebug）；-d 只是外壳/屏幕档，不是 Pixel 真机
-# 换外壳改 -d pixel_8a 等；可用 ID：avdmanager list device | grep -i pixel
-avdmanager create avd -n AospUserdebug \
-  -k "&lt;SDK Manager 里刚装上的 userdebug 镜像 ID&gt;" \
-  -d pixel_7_pro --force
+# -n 只能字母数字和 . _ -，不要空格或中文。-n "Pixel 10a ROOT" 会报
+# AVD name contains invalid characters（加引号也过不了校验）。
+# -n 和 -d 无关：名字可以叫 Pixel_10a_ROOT，外壳仍用 -d pixel_7_pro 或 pixel_10a。
+# 推荐直板：-d pixel_8a / pixel_9 / pixel_9_pro / pixel_10a
+# 折叠：-d pixel_fold / pixel_9_pro_fold / pixel_10_pro_fold
+# 平板皮肤：-d pixel_tablet（平板系统布局见后文 sdk_tablet*）
+# 列出设备 ID：pixel_7、pixel_7_pro、pixel_8a、pixel_9_pro 等。这只影响外观和分辨率，不编译 Tensor 镜像。
+# avdmanager list device | grep -i pixel
 
-# 启动上面这份 AVD（等同 Device Manager 点播放）
-emulator -avd AospUserdebug
+# 创建模拟器
+$ avdmanager create avd -n Pixel_10a_ROOT -k "system-images;android-37;aosp_userdebug;arm64-v8a" -d pixel_10a --force
+
+# 立刻列出本机 AVD，应出现 Pixel_10a_ROOT（这是 -n，不是 Studio 显示名）。不必重启 Studio。
+# 没有这一行：创建可能失败；或 ANDROID_AVD_HOME / ANDROID_SDK_HOME 指向了别的目录。
+$ emulator -list-avds
+
+# Studio 显示名可以有空格；avdmanager 没有 --displayname
+# 编辑 ~/.android/avd/Pixel_10a_ROOT.avd/config.ini，写入或改成：
+# AvdId=Pixel_10a_ROOT
+# avd.ini.displayname=Pixel 10a ROOT
+# 不要改 AvdId，也不要把 .avd 目录改名。Studio 铅笔改名有时会连 ID 一起改，CLI 不要走那条。
+
+# 启动上面这份 AVD（等同 Device Manager 点播放）；这里仍用 -n，不是 displayname
+$ emulator -avd Pixel_10a_ROOT
 
 # 等到 adb 看见模拟器（不等于系统已完全开机）
 adb wait-for-device
@@ -1429,8 +1521,13 @@ adb root
 # 确认是 uid=0(root)；若是 user 镜像，回到上面确认 lunch 是 userdebug
 adb shell id
 
-# python3 -m venv .venv
+# 创建独立的 Python 虚拟环境，隔离 Frida 工具依赖，避免影响系统 Python。
+$ python3 -m venv .venv
+
+# 激活刚创建的虚拟环境，后续的 python 和 pip 将使用该环境。
 $ . .venv/bin/activate
+
+# 安装或升级 Frida CLI。当前 frida-tools 会固定 websockets 13.x
 $ python -m pip install --upgrade frida-tools
 
 # 电脑上的 Frida CLI 版本必须和 frida-server 一致
@@ -1439,12 +1536,87 @@ $ uname -m
 
 # 到 https://github.com/frida/frida/releases 下载 frida-server-&lt;VERSION&gt;-android-arm64.xz（模拟器是 arm64 就用 android-arm64）
 
-xz -d frida-server-*-android-arm64.xz
-adb push frida-server-*-android-arm64 /data/local/tmp/frida-server
-adb shell chmod 755 /data/local/tmp/frida-server
-adb shell "/data/local/tmp/frida-server &amp;"
-adb shell "ps -A | grep frida-server"
-frida-ps -U -a</code></pre>
+# 解压文件
+$ xz -d frida-server-*-android-arm64.xz
+
+# 将安装文件上传到手机
+$ adb push frida-server-*-android-arm64 /data/local/tmp/frida-server
+
+# 设置文件权限
+$ adb shell chmod 755 /data/local/tmp/frida-server
+
+# 在手机设备上启动 frida-server
+$ adb shell "/data/local/tmp/frida-server &amp;"
+
+# 查看手机设备上的进程确认 frida-server 进程已启动
+$ adb shell "ps -A | grep frida-server"
+
+# 通过 USB 连接设备，列出 Frida 能看到的进程，确认 CLI 已能连接设备。
+frida-ps -U -a
+
+# 列出手机上安装的第三方应用包名
+$ adb shell pm list packages -3
+
+# 根据包名获取 APK 在设备上的路径
+$ adb shell pm path com.example.myapp
+
+# 很多 app 包名故意隐藏难以识别，可以通过以下方式找到 app 包名
+# 1. 在手机上点击打开「目标 app，例如: 微信」
+# 2. 在 Mac 终端执行：
+$ adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity'
+
+# 你会看到类似：(其中 com.xxx.xxx 就是「按摩到家」的真实 Android 包名)
+> mResumedActivity: ActivityRecord{... com.xxx.xxx/.MainActivity}
+
+# 根据包名找到 apk 路径
+$ adb shell pm path com.example.myapp
+>
+
+# 从手机下载apk
+$ adb pull "/data/app/~~XXX==/org.telegram.messenger-YYY==/base.apk" ~/Desktop/
+
+# 安装到模拟器
+# adb install -r -d -g "~/Desktop/base.apk"</code>
+</pre>
+            <p>
+              <code>-d</code> 只换皮肤和分辨率，同一份 userdebug 镜像可以套不同 Pixel 外壳。
+              列表随 SDK 增减，以本机 <code>avdmanager list device | grep -i pixel</code> 为准。
+              带空格的设备 ID（如 <code>Nexus 5</code>）要加引号：<code>-d "Nexus 5"</code>。
+              <code>-n</code> 不能含空格：<code>-n "Pixel 10a ROOT"</code> 会报 invalid characters，用 <code>Pixel_10a_ROOT</code>。
+              Studio 里要空格显示名，改 <code>~/.android/avd/Pixel_10a_ROOT.avd/config.ini</code> 的 <code>avd.ini.displayname</code>；<code>emulator -avd</code> 仍用无空格 ID。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 10rem;">用途</th><th style="width: 28rem;"><code>-d</code> 示例</th><th>说明</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>推荐直板</td>
+                    <td><code>pixel_8a</code>、<code>pixel_9</code>、<code>pixel_9_pro</code>、<code>pixel_9_pro_xl</code>、<code>pixel_9a</code>、<code>pixel_10</code>、<code>pixel_10_pro</code>、<code>pixel_10_pro_xl</code>、<code>pixel_10a</code></td>
+                    <td>高分屏，Mac 上外框相对清晰。主路径示例用 <code>pixel_7_pro</code> 也可以。</td>
+                  </tr>
+                  <tr>
+                    <td>同代直板</td>
+                    <td><code>pixel_7</code>、<code>pixel_7_pro</code>、<code>pixel_7a</code>、<code>pixel_8</code>、<code>pixel_8_pro</code></td>
+                    <td>只改分辨率和刘海，不要改成 <code>lunch aosp_cheetah</code> / <code>aosp_akita</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>折叠</td>
+                    <td><code>pixel_fold</code>、<code>pixel_9_pro_fold</code>、<code>pixel_10_pro_fold</code></td>
+                    <td>外框/双屏皮肤；系统仍是手机镜像。</td>
+                  </tr>
+                  <tr>
+                    <td>平板皮肤</td>
+                    <td><code>pixel_tablet</code>、<code>pixel_c</code></td>
+                    <td>只换屏幕比例。平板应用布局应改用 <code>sdk_tablet*</code>，见后文「除了 Pixel」。</td>
+                  </tr>
+                  <tr>
+                    <td>老机型</td>
+                    <td><code>pixel</code>、<code>pixel_xl</code>、<code>pixel_2</code> / <code>pixel_2_xl</code>、<code>pixel_3</code> 系列、<code>pixel_4</code> 系列、<code>pixel_5</code>、<code>pixel_6</code> / <code>pixel_6_pro</code> / <code>pixel_6a</code></td>
+                    <td>低分屏，Mac 上外框更容易发糊，日常测试不必选。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
             <p>其他情况只换产品名或发行配置，不要改操作顺序：</p>
             <pre><code># 主机是 x86_64，或 Mac 模拟器跑不了 arm64
 # lunch sdk_phone64_x86_64 trunk_staging userdebug
@@ -1513,7 +1685,7 @@ ls vendor/google_devices/cheetah/proprietary/device-vendor.mk</code></pre>
             <p class="text-muted small">
               把命令里的 <code>cheetah</code> 换成你的代号即可：Pixel 8a → <code>akita</code>，Pixel 9 Pro → <code>caiman</code>，
               Pixel 9a → <code>tegu</code>，Pixel 10a → <code>stallion</code>，Pixel 10 Pro → <code>blazer</code>。
-              产物在 <code>out/target/product/&lt;代号&gt;/</code>，不是 Cuttlefish 的 sdk 目录；<code>make sdk_repo</code> 是给模拟器用的，刷 Pixel 不要走 9.4.5。
+              产物在 <code>out/target/product/&lt;代号&gt;/</code>，不是 Cuttlefish 的 sdk 目录；<code>make emu_img_zip</code> 是给模拟器用的，刷 Pixel 不要走 9.4.5。
             </p>
             <p><strong>主路径要 Pixel 外壳时</strong>，仍然 lunch <code>sdk_phone64_arm64</code>，不要 lunch <code>aosp_cheetah</code> 这类真机产品。
               Android Emulator 跑的是 Goldfish/Ranchu 虚拟硬件，跑不了 Tensor 真机镜像。
@@ -1569,7 +1741,7 @@ ls vendor/google_devices/cheetah/proprietary/device-vendor.mk</code></pre>
                   <tr>
                     <td>和你这台 Ubuntu arm64 的关系</td>
                     <td>编完就在这台虚拟机里跑，不要导入 Studio</td>
-                    <td>必须 <code>make sdk_repo</code> 再拷到 macOS Android Studio</td>
+                    <td>必须 <code>make emu_img_zip</code> 再把 system-images zip 拷到 macOS</td>
                   </tr>
                   <tr>
                     <td>adb root / Frida</td>
@@ -1631,7 +1803,7 @@ adb devices
                 <tbody>
                   <tr>
                     <td><strong>主路径</strong>：Mac 上看窗口 + Frida</td>
-                    <td>Ubuntu 里 lunch <code>sdk_phone64_arm64</code>，<code>make sdk_repo</code> 后导入 Studio（9.4.5 / 9.4.6）。不要用 <code>aosp_cf_*</code>。</td>
+                    <td>Ubuntu 里 lunch <code>sdk_phone64_arm64</code>，<code>make emu_img_zip</code> 后按 9.4.5 / 9.4.6 解压进 SDK。不要用 <code>aosp_cf_*</code>。</td>
                   </tr>
                   <tr>
                     <td>支线：只在 Ubuntu 里跑虚拟机</td>
@@ -1653,10 +1825,10 @@ adb devices
 source ./build/envsetup.sh
 list_products | grep -E '^sdk_phone'
 list_releases sdk_phone64_arm64</code></pre>
-            <p>主路径的 lunch / make 已在上面做过。导入 SDK 后（见 9.4.5 / 9.4.6），只在创建 AVD 时加 Pixel 设备 ID：</p>
-            <pre><code># -k 用 9.4.6 导入后 SDK Manager 里那条 userdebug 镜像，不要用 google_apis Play 镜像
+            <p>主路径的 lunch / make 已在上面做过。解压 zip 后（见 9.4.5 / 9.4.6），只在创建 AVD 时加 Pixel 设备 ID：</p>
+            <pre><code># -k 用 9.4.6 解压后的路径，不要用 google_apis Play 镜像
 avdmanager create avd -n AospUserdebug \
-  -k "&lt;SDK Manager 里刚装上的 userdebug 镜像 ID&gt;" \
+  -k "system-images;android-37;aosp_userdebug;arm64-v8a" \
   -d pixel_7_pro --force
 emulator -avd AospUserdebug</code></pre>
             <p>不想自己编译时，直接下官方镜像（通常不是 userdebug，Frida 可能拿不到 <code>adb root</code>，主路径不要用这条凑合）：</p>
@@ -1673,7 +1845,7 @@ emulator -avd Pixel7Pro_API35</code></pre>
                 <tbody>
                   <tr>
                     <td><code>avdmanager list device | grep -i pixel</code></td>
-                    <td>列出设备 ID：<code>pixel_7</code>、<code>pixel_7_pro</code>、<code>pixel_8a</code>、<code>pixel_9_pro</code> 等。这只影响外观和分辨率，不编译 Tensor 镜像。</td>
+                    <td>列出本机 Pixel 外壳 ID。常用直板：<code>pixel_8a</code>、<code>pixel_9</code>、<code>pixel_9_pro</code>、<code>pixel_10a</code>；折叠：<code>pixel_fold</code> / <code>pixel_9_pro_fold</code> / <code>pixel_10_pro_fold</code>。只影响外观和分辨率，不编译 Tensor 镜像。完整分组见上方 <code>-d</code> 表。</td>
                   </tr>
                   <tr>
                     <td><code>list_products | grep sdk_phone</code></td>
@@ -1852,7 +2024,7 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
             </div>
             <p><strong>为什么主路径是 <code>sdk_phone64_arm64</code></strong></p>
             <p>
-              拆开读：<code>sdk_phone</code> = Android Emulator（Goldfish/Ranchu）系统镜像，编完可以 <code>make sdk_repo</code> 导入 macOS Studio；
+              拆开读：<code>sdk_phone</code> = Android Emulator（Goldfish/Ranchu）系统镜像，编完 <code>make emu_img_zip</code> 再解压进 macOS SDK；
               <code>64</code> = 64 位；<code>arm64</code> = 镜像架构，必须和 9.4.1 的 <code>uname -m</code> 以及 Mac 上能跑的 AVD 架构一致。
               变体用 <code>userdebug</code> 才能 <code>adb root</code>，再装 frida-server。
               不要编 Pixel 真机产品（如 <code>aosp_husky</code>）；也不要用 <code>aosp_cf_*</code>，那套进不了 macOS 模拟器。
@@ -1948,40 +2120,55 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
                     <td><code>Killed</code> / <code>exit=137</code> / <code>soong bootstrap failed</code></td>
                     <td>OOM。soong 扫 Android.bp 很吃内存。把虚拟机加到 40GB 并加 swap 后，同一 lunch 再 <code>make -j$(nproc)</code>。不要 <code>rm -rf out</code>。</td>
                   </tr>
+                  <tr>
+                    <td><code>unknown target "emu_img_zip"</code> 且 banner 有 <code>SOONG_ONLY=true</code></td>
+                    <td>linux-arm64 主机强制 soong-only，Kati 的 <code>emu_img_zip</code> 不在图里。不是没编过：<code>emu64a/</code> 里有 <code>system.img</code> / <code>super.img</code>，没有 <code>*-qemu.img</code>。按下面 goldfish 脚本转再 zip。不要 <code>rm -rf out</code>。</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
 
-            <p><strong>9.4.5 生成 SDK 仓库文件</strong></p>
-            <p>主路径编完必须跑这一步，否则 macOS Studio 拿不到 userdebug 系统镜像。Cuttlefish / Pixel 真机不要跑。</p>
-            <pre><code>make sdk_repo</code></pre>
+            <p><strong>9.4.5 打包模拟器系统镜像</strong></p>
+            <p>
+              <code>emu_img_zip</code> 拆开是：<strong>emu</strong>=模拟器，<strong>img</strong>=系统镜像，<strong>zip</strong>=打包。
+              <code>make -j</code> 在 soong-only 下编的是 <code>system.img</code> / <code>super.img</code>，<strong>不会</strong>生成 <code>*-qemu.img</code>。
+              qemu 包装规则在 Make 的 <code>Makefile</code> 里；linux-arm64 主机上 soong_ui 会强制 <code>SOONG_ONLY=true</code>，<code>--no-soong-only</code> 改不掉，所以走 9.4.4 的 <code>pack_avd.sh</code>，不是重编。
+              产物目录是 <code>emu64a</code>。本树 API 是 37。Cuttlefish / Pixel 真机不要跑这步。
+              zip 根必须是 <code>arm64-v8a/</code>；<code>OUT</code> 必须是绝对路径（先 <code>cd emulator</code> 再写相对 <code>$OUT/...</code> 会失败）。
+            </p>
             <p class="small text-muted mb-2">产物位置：</p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
-                <thead><tr><th style="width: 16rem;">主机</th><th>目录</th></tr></thead>
+                <thead><tr><th style="width: 16rem;">目标</th><th>目录 / 文件</th></tr></thead>
                 <tbody>
                   <tr>
-                    <td>arm64</td>
-                    <td><code>out/host/linux-arm64/sdk/</code></td>
+                    <td>A13+ linux-arm64</td>
+                    <td><code>out/target/product/emu64a/sdk-repo-linux-system-images-eng.&lt;用户&gt;.zip</code>（zip 内是 <code>arm64-v8a/system.img</code>，本树约 3.3G / API 37）</td>
                   </tr>
                   <tr>
-                    <td>x86_64</td>
-                    <td><code>out/host/linux-x86/sdk/</code></td>
+                    <td>x86_64 主机</td>
+                    <td>常见 <code>out/target/product/emulator64_x86_64/</code> 下同名 zip</td>
                   </tr>
                   <tr>
-                    <td><code>sdk_phone</code> 目标</td>
-                    <td>常见在 <code>out/host/linux-x86/sdk/sdk_phone_x86_64/</code></td>
+                    <td><code>make sdk_repo</code> 的 sdk-repo/</td>
+                    <td>host 包，不要当 AVD 镜像拷</td>
+                  </tr>
+                  <tr>
+                    <td>Android 12 及更早</td>
+                    <td><code>make sdk sdk_repo</code> 才会在 <code>out/host/linux-*/sdk/&lt;lunch&gt;/</code> 生成 zip 和 <code>repo-sys-img.xml</code></td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p class="text-muted small">目录里应有 <code>repo-sys-img.xml</code> 和 system-images zip。</p>
+            <p class="text-muted small">
+              没有 zip 时先看 <code>ls out/target/product/emu64a/super.img</code>。有 super/vendor 再跑 9.4.4 的 <code>pack_avd.sh</code>，不要清 <code>out</code>。
+            </p>
 
             <p><strong>9.4.6 导入 macOS Android Studio</strong></p>
             <ol>
-              <li>从虚拟机复制上一节的 <code>sdk/</code> 目录（含 <code>repo-sys-img.xml</code>）到 macOS，可用共享文件夹或 SCP。</li>
-              <li>Android Studio 打开 <strong>SDK Manager → SDK Update Sites</strong>，添加本地路径，例如 <code>file:///path/to/repo-sys-img.xml</code>。</li>
-              <li>刷新后在 <strong>SDK Manager → System Images</strong> 下载这份 userdebug 镜像，再在 <strong>AVD Manager</strong> 里创建 AVD。</li>
+              <li>从虚拟机只复制上一节的 <code>*system-images*.zip</code> 到 macOS，不要复制整个 <code>sdk-repo/</code>。</li>
+              <li>解压到 <code>$ANDROID_HOME/system-images/android-XX/aosp_userdebug/</code>，使其中有 <code>arm64-v8a/system.img</code>。API 目录以 zip 内 <code>source.properties</code> 为准。</li>
+              <li>用 <code>avdmanager create avd -k "system-images;android-XX;aosp_userdebug;arm64-v8a"</code> 创建 AVD（见 9.4.4 命令块）。不要走 SDK Update Sites，除非是 Android 12 及更早且真有 <code>repo-sys-img.xml</code>。</li>
             </ol>
             <p class="text-muted small">
               导入成功后，在 macOS 上启动这份 userdebug AVD，回到第 5.4 节验证 <code>adb root</code>，再按第 6 节安装 frida-server。
