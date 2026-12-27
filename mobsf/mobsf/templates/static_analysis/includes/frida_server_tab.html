@@ -294,7 +294,7 @@ adb shell getprop ro.product.cpu.abilist</code></pre>
                   </tr>
                   <tr>
                     <td><code>python -m pip install --upgrade frida-tools</code></td>
-                    <td>安装或升级 Frida 命令行工具，用于连接设备、启动目标 App 和加载 Hook 脚本。</td>
+                    <td>安装或升级 Frida CLI。当前 frida-tools 会固定 <code>websockets</code> 13.x。若 pip 报 <code>google-adk</code> / <code>openai-agents</code> 与 <code>websockets 13.1</code> 冲突，说明装进了混用环境，不是 Frida 安装失败；应使用上方独立 venv。</td>
                   </tr>
                   <tr>
                     <td><code>frida --version</code></td>
@@ -315,6 +315,19 @@ adb shell getprop ro.product.cpu.abilist</code></pre>
               Windows 上虚拟环境激活命令通常为 <code>.venv\Scripts\activate</code>。
               如果 <code>adb devices</code> 看不到设备，先处理 USB 调试授权，再继续。
             </p>
+            <div class="alert alert-light border" role="note">
+              <strong>pip 报 websockets 冲突：</strong>
+              空的独立 venv 里安装会成功，随后 <code>frida --version</code> 即可。
+              若出现类似
+              <code>ERROR: pip's dependency resolver ... google-adk ... openai-agents ... websockets 13.1</code>，
+              这是解析器警告，不是 Frida 没装上：当前 frida-tools（如 14.13.2）要求
+              <code>websockets&gt;=13,&lt;14</code>，而 <code>google-adk</code> / <code>openai-agents</code> 需要 15.x。
+              说明这次 <code>python -m pip</code> 打到了已有 agent SDK 的共享解释器（系统 / 用户 / Cursor 环境），而不是刚创建的 venv。
+              不要在 Frida 环境里把 <code>websockets</code> 升到 15.x 来“修好”冲突，那会破坏 frida-tools（它使用 <code>websockets.asyncio.server</code>）。
+              正确做法是只在独立 venv 里装 Frida，让 agent SDK 留在各自环境的 15.x。
+              若共享环境已经被降到 13.1，在那边执行
+              <code>python -m pip install "websockets&gt;=15.0.1,&lt;16"</code> 恢复，Frida 仍只留在 <code>.venv</code>。
+            </div>
 
             <h5 id="frida-sec-android"><i class="fab fa-android"></i> 5. Android：Root 并启动 frida-server</h5>
             <p>
@@ -850,6 +863,7 @@ frida -U com.example.app -l okhttp_log.js</code></pre>
                   <tr><th>Permission denied / 无法启动</th><td>检查 Root/SELinux、文件执行权限和设备策略；不要跳过设备安全机制。</td></tr>
                   <tr><th>找不到进程或 Hook 不触发</th><td>核对包名、App 是否真正在运行，以及 HTTP 库和 Hook 点是否匹配。</td></tr>
                   <tr><th>未越狱 iOS 设备</th><td>frida-server 不适用；改用 Gadget 或使用受支持的自动化动态分析环境。</td></tr>
+                  <tr><th><code>pip</code> 报 google-adk / openai-agents 与 websockets 13.1 冲突</th><td>Frida 装进了混用 Python。改用独立 venv；不要把该环境的 <code>websockets</code> 升到 15.x。用 <code>which python</code> 和 <code>frida --version</code> 确认在 venv 内。</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1376,7 +1390,8 @@ list_releases sdk_phone64_arm64
 lunch sdk_phone64_arm64 trunk_staging userdebug
 
 # 按 CPU 核数编译。12 核/32GB 虚拟机首次全量大约 3-7 小时；写满盘后续编常见 1-4 小时。编完同一终端再 make sdk_repo（约 20-60 分钟）
-make -j$(nproc)
+$ make -j$(nproc)
+> #### build completed successfully (14:50:57 (hh:mm:ss)) ####
 
 # 同一终端、同一 lunch，编完立刻打 SDK 包（主路径必须做）
 make sdk_repo
@@ -1414,11 +1429,15 @@ adb root
 # 确认是 uid=0(root)；若是 user 镜像，回到上面确认 lunch 是 userdebug
 adb shell id
 
+# python3 -m venv .venv
+$ . .venv/bin/activate
+$ python -m pip install --upgrade frida-tools
+
 # 电脑上的 Frida CLI 版本必须和 frida-server 一致
-frida --version
-uname -m
-# 到 https://github.com/frida/frida/releases 下
-# frida-server-&lt;VERSION&gt;-android-arm64.xz（模拟器是 arm64 就用 android-arm64）
+$ frida --version
+$ uname -m
+
+# 到 https://github.com/frida/frida/releases 下载 frida-server-&lt;VERSION&gt;-android-arm64.xz（模拟器是 arm64 就用 android-arm64）
 
 xz -d frida-server-*-android-arm64.xz
 adb push frida-server-*-android-arm64 /data/local/tmp/frida-server
