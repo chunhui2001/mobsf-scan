@@ -179,13 +179,32 @@ if (os.environ.get('POSTGRES_USER')
         'PORT': int(os.getenv('POSTGRES_PORT', 5432)),
     }
 else:
-    # Sqlite3 support
+    # Sqlite3 support. WAL lets list-page reads proceed while scans
+    # append SCAN_LOGS; timeout is the busy wait in seconds.
     default = {
         'ENGINE': 'django.db.backends.sqlite3',
         'NAME': DB_DIR,
+        'OPTIONS': {
+            'timeout': 20,
+            'init_command': 'PRAGMA journal_mode=WAL;',
+        },
     }
 DATABASES = {
     'default': default,
+}
+# File cache lives on the MobSF data volume so gunicorn and qcluster
+# share appsec list summaries (LocMemCache is per-process).
+_CACHE_DIR = os.path.join(MOBSF_HOME, 'django_cache')
+os.makedirs(_CACHE_DIR, exist_ok=True)
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+        'LOCATION': _CACHE_DIR,
+        'TIMEOUT': 24 * 60 * 60,
+        'OPTIONS': {
+            'MAX_ENTRIES': 10000,
+        },
+    },
 }
 # ===============================================
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
@@ -426,7 +445,8 @@ RATELIMIT = os.getenv('MOBSF_RATELIMIT', '7/m')
 USE_X_FORWARDED_HOST = env_flag('MOBSF_USE_X_FORWARDED_HOST', '1')
 USE_X_FORWARDED_PORT = env_flag('MOBSF_USE_X_FORWARDED_PORT', '1')
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
-# Public base URL for phone QR / install landing (scheme + host[:port], no trailing slash)
+# Public base URL for phone QR / install landing
+# (scheme + host[:port], no trailing slash)
 # Accept MOBSF_PUBLIC_DOMAIN or PUBLIC_DOMAIN
 PUBLIC_DOMAIN = (
     os.getenv('MOBSF_PUBLIC_DOMAIN')

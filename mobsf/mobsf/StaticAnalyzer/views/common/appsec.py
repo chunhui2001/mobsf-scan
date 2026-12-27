@@ -27,6 +27,8 @@ from mobsf.MobSF.views.authentication import (
 
 logger = logging.getLogger(__name__)
 
+SUMMARY_CACHE_TTL = 24 * 60 * 60
+
 
 def calculate_security_score(high, warn, sec):
     """Calculate a non-decreasing AppSec security score in [10, 100]."""
@@ -370,6 +372,49 @@ def get_ios_dashboard(context, from_ctx=False):
     common_fields(findings, data)
     findings['version_name'] = data.get('app_version', '')
     return findings
+
+
+def appsec_cache_key(md5, timestamp, revision=''):
+    """List-page cache key; stamp matches RecentScansDB.TIMESTAMP."""
+    stamp = 0
+    if timestamp is not None:
+        if hasattr(timestamp, 'timestamp'):
+            stamp = timestamp.timestamp()
+        else:
+            stamp = timestamp
+    return f'appsec_summary:{md5}:{stamp}:{revision}'
+
+
+def summarize_appsec(context, platform):
+    """Counts + score from an in-memory report context (no DB hydrate)."""
+    try:
+        if platform == 'android':
+            findings = get_android_dashboard(context, from_ctx=True)
+        else:
+            findings = get_ios_dashboard(context, from_ctx=True)
+    except Exception:
+        logger.warning('Unable to summarize scorecard from context')
+        return None
+    if 'security_score' not in findings:
+        return None
+    summary = {
+        sev: len(findings[sev])
+        for sev in ('high', 'warning', 'info', 'secure', 'hotspot')}
+    summary['score'] = findings['security_score']
+    return summary
+
+
+def warm_appsec_list_cache(md5, context, platform, timestamp, package_name=''):
+    """Write the list-page summary so gunicorn does not reload CODE_ANALYSIS."""
+    from django.core.cache import cache
+
+    revision = ''
+    if package_name:
+        from mobsf.MobSF.views.home import _suppression_revisions
+        revision = _suppression_revisions({package_name}).get(package_name, '')
+    key = appsec_cache_key(md5, timestamp, revision)
+    cache.set(key, summarize_appsec(context, platform) or {}, SUMMARY_CACHE_TTL)
+    return key
 
 
 def appsec_summary(db_entry, platform):

@@ -267,6 +267,21 @@ def save_get_ctx(app_dict, code_dict, bin_dict, rescan):
         app_dict,
         code_dict,
         bin_dict)
+    stamp = RecentScansDB.objects.filter(
+        MD5=app_dict['md5_hash']).values_list('TIMESTAMP', flat=True).first()
+    try:
+        from mobsf.StaticAnalyzer.views.common.appsec import (
+            warm_appsec_list_cache,
+        )
+        warm_appsec_list_cache(
+            app_dict['md5_hash'],
+            context,
+            'ios',
+            stamp,
+            context.get('bundle_id') or context.get('package_name') or '',
+        )
+    except Exception:
+        logger.exception('Warming iOS list appsec cache')
     cache = get_scan_cache()
     cache.persist_scan_results(app_dict['md5_hash'])
     cache.persist_report(

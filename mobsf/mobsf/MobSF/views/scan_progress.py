@@ -125,11 +125,22 @@ def annotate_scan_progress(entries):
 
 
 def _fill_pending(pending):
-    tasks = _tasks_for([entry['MD5'] for entry in pending])
+    checksums = [entry['MD5'] for entry in pending]
+    missing_logs = [
+        checksum for checksum, entry in zip(checksums, pending, strict=True)
+        if 'SCAN_LOGS' not in entry]
+    logs = {}
+    if missing_logs:
+        logs = dict(
+            RecentScansDB.objects.filter(
+                MD5__in=missing_logs).values_list('MD5', 'SCAN_LOGS'))
+    tasks = _tasks_for(checksums)
     now = timezone.now()
     samples = load_duration_samples()
     window = _window()
     for entry in pending:
+        if 'SCAN_LOGS' not in entry:
+            entry['SCAN_LOGS'] = logs.get(entry['MD5']) or []
         normalized = dict(entry)
         normalized['TIMESTAMP'] = _aware(entry.get('TIMESTAMP'))
         info = describe_scan(

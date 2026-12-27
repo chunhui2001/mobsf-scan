@@ -183,6 +183,17 @@ class UploadSizeTests(unittest.TestCase):
             (package_dir / f'{digest}.link').symlink_to(outside)
             self.assertEqual(progress.upload_bytes(root, digest), 100)
 
+    def test_ignores_a_busy_extract_tree(self):
+        digest = 'cd' * 16
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package_dir = root / digest
+            package_dir.mkdir()
+            (package_dir / f'{digest}.apk').write_bytes(b'a' * 100)
+            for index in range(300):
+                (package_dir / f'class{index}.smali').write_text('x')
+            self.assertEqual(progress.upload_bytes(root, digest), 100)
+
     def test_rejects_a_symlink_directory_and_a_bad_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

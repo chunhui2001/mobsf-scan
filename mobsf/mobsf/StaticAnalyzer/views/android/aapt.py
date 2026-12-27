@@ -14,6 +14,57 @@ from mobsf.MobSF.utils import (
 
 logger = logging.getLogger(__name__)
 
+# Prefer Simplified Chinese launcher labels when aapt prints them.
+_LABEL_LOCALE_RANK = {
+    'zh-cn': 0,
+    'zh-rcn': 1,
+    'zh-hans': 2,
+    'zh': 3,
+    'zh-hk': 4,
+    'zh-tw': 5,
+    'zh-rtw': 6,
+    'zh-rhk': 7,
+}
+
+
+def parse_application_labels(output):
+    """Return locale -> label from aapt dump badging output.
+
+    The default ``application-label`` is stored under the empty locale key.
+    """
+    labels = {}
+    if not output:
+        return labels
+    for locale, value in re.findall(
+            r"application-label(?:-([\w\-]+))?:'([^']*)'",
+            output):
+        labels[locale or ''] = value
+    return labels
+
+
+def pick_application_label(labels):
+    """Pick a launcher label, preferring zh locales over the default."""
+    if not labels:
+        return None
+    ranked = []
+    for locale, value in labels.items():
+        if not value:
+            continue
+        if not locale:
+            ranked.append((100, value))
+            continue
+        key = locale.replace('_', '-').lower()
+        rank = 50
+        for prefix, pref in _LABEL_LOCALE_RANK.items():
+            if key == prefix or key.startswith(prefix + '-'):
+                rank = pref
+                break
+        ranked.append((rank, value))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda item: item[0])
+    return ranked[0][1]
+
 
 class AndroidAAPT:
 
@@ -26,6 +77,7 @@ class AndroidAAPT:
             'uses_features': {},
             'package': None,
             'application_label': None,
+            'application_labels': {},
             'application_icon': None,
             'launchable_activity': None,
             'min_sdk_version': None,
@@ -92,10 +144,10 @@ class AndroidAAPT:
         if target_sdk_match:
             self.data['target_sdk_version'] = target_sdk_match.group(1)
 
-        # Match application label
-        label_match = re.search(r'application-label(?:-[\w\-]+)?:\'([^\']+)\'', output)
-        if label_match:
-            self.data['application_label'] = label_match.group(1)
+        # Match application labels (default and localized)
+        labels = parse_application_labels(output)
+        self.data['application_labels'] = labels
+        self.data['application_label'] = pick_application_label(labels)
 
         # Match application icon
         icon_match = re.search(r'application:.*icon=\'([^\']+)\'', output)

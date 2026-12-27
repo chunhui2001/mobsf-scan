@@ -343,7 +343,8 @@ def ipa_analysis(request, app_dic, rescan, api):
                 checksum,
                 api,
                 app_dic.get('file_name', ''),
-                ipa_analysis_task, checksum, app_dic, rescan)
+                ipa_analysis_task, checksum, app_dic, rescan,
+                force=rescan)
         context, err = ipa_analysis_task(checksum, app_dic, rescan)
         if err:
             return print_n_send_error_response(request, err, api)
@@ -432,6 +433,7 @@ def ios_analysis(request, app_dic, rescan, api):
                 checksum,
                 api,
                 app_dic.get('file_name', ''),
-                ios_analysis_task, checksum, app_dic, rescan)
+                ios_analysis_task, checksum, app_dic, rescan,
+                force=rescan)
         context = ios_analysis_task(checksum, app_dic, rescan)
         return generate_dynamic_ios_context(request, context, api)

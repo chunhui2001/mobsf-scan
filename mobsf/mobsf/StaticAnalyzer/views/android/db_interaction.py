@@ -313,6 +313,21 @@ def save_get_ctx(app, man, m_anal, code, cert, elf, apkid, trk, rscn):
         apkid,
         trk,
     )
+    stamp = RecentScansDB.objects.filter(
+        MD5=app['md5']).values_list('TIMESTAMP', flat=True).first()
+    try:
+        from mobsf.StaticAnalyzer.views.common.appsec import (
+            warm_appsec_list_cache,
+        )
+        warm_appsec_list_cache(
+            app['md5'],
+            context,
+            'android',
+            stamp,
+            context.get('package_name') or '',
+        )
+    except Exception:
+        logger.exception('Warming Android list appsec cache')
     cache = get_scan_cache()
     cache.persist_scan_results(app['md5'])
     cache.persist_report(app['md5'], context, platform='android')

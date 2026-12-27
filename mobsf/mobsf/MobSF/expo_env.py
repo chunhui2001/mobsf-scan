@@ -132,33 +132,38 @@ def _from_zip(archive: Path) -> dict:
     return empty_expo_env()
 
 
-def get_expo_env(checksum: str) -> dict:
+def get_expo_env(checksum: str, scan_archive: bool = True) -> dict:
     """
     Return Expo env metadata for a MobSF upload hash.
 
     Always returns the sanitized key set (empty strings when missing) so
     templates like ``{% if e.EXPO_ENV.env_chain %}`` do not raise under DEBUG.
+    Set scan_archive=False on list pages so large packages are never opened.
     """
     # Local import keeps parse helpers usable without Django settings.
-    from mobsf.MobSF.storage import get_scan_cache
+    from mobsf.MobSF.expo_runtime import _app_dir, _payload_files
     from mobsf.MobSF.utils import is_md5
 
     empty = empty_expo_env()
     if not checksum or not is_md5(checksum):
         return empty
-    app_dir = get_scan_cache().ensure_workspace(checksum)
-    if not app_dir.is_dir() or not any(app_dir.iterdir()):
+    app_dir = _app_dir(checksum, scan_archive)
+    if app_dir is None:
         return empty
 
-    for path in (
+    sidecars = [
         app_dir / 'assets' / 'app.config',
         app_dir / 'base' / 'assets' / 'app.config',
-        *app_dir.glob('Payload/*.app/app.config'),
-    ):
+        *_payload_files(app_dir, 'app.config'),
+    ]
+    for path in sidecars:
         if path.is_file():
             info = _from_path(path)
             if info.get('channel') or info.get('updates_url'):
                 return info
+
+    if not scan_archive:
+        return empty
 
     for ext in ('.apk', '.aab', '.ipa', '.xapk', '.apks'):
         archive = app_dir / f'{checksum}{ext}'

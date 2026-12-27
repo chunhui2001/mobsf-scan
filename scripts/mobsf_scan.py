@@ -23,6 +23,30 @@ from typing import cast, final
 
 from anti_spy_check import AnalyzeResult
 
+
+def queued_scan_status(
+    tasks: object, file_hash: str, task_id: str | None = None
+) -> str | None:
+    """Return 'ok', 'fail', or None while the queued scan is still running."""
+    if not isinstance(tasks, list):
+        return None
+    for item in tasks:
+        if not isinstance(item, dict):
+            continue
+        checksum = str(item.get("checksum") or "")
+        tid = str(item.get("task_id") or "")
+        if checksum != file_hash and (not task_id or tid != task_id):
+            continue
+        status = str(item.get("status") or "")
+        app_name = str(item.get("app_name") or "")
+        lowered = status.lower()
+        if app_name == "Failed" or "fail" in lowered or status == "Scan Timeout":
+            return "fail"
+        if item.get("completed_at"):
+            return "ok"
+        return None
+    return None
+
 ROOT = Path(__file__).resolve().parent.parent
 SUPPORTED = {".apk", ".aab", ".ipa", ".xapk", ".apks", ".zip", ".appx"}
 
@@ -116,6 +140,25 @@ class MobSF:
         if rescan:
             fields["re_scan"] = "1"
         return self._form("scan", fields)
+
+    def list_tasks(self) -> object:
+        try:
+            return json.loads(self._form_raw("tasks", {}))
+        except (SystemExit, json.JSONDecodeError, urllib.error.HTTPError):
+            return []
+
+    def wait_for_task(
+        self, file_hash: str, task_id: str | None, timeout: int
+    ) -> None:
+        deadline = time.monotonic() + max(timeout, 1)
+        while time.monotonic() < deadline:
+            state = queued_scan_status(self.list_tasks(), file_hash, task_id)
+            if state == "ok":
+                return
+            if state == "fail":
+                raise SystemExit(f"[x] 扫描失败 (hash={file_hash})")
+            time.sleep(2)
+        raise SystemExit(f"[x] 等待扫描超时 (hash={file_hash})")
 
     def report_json(self, file_hash: str) -> JsonObj:
         return self._form("report_json", {"hash": file_hash})
@@ -297,7 +340,15 @@ def main() -> None:
             + f"(hash={file_hash}, type={scan_type}；分析在 MobSF 容器内执行)"
         )
         start = time.time()
-        _ = client.scan(file_hash, args.rescan)
+        result = client.scan(file_hash, args.rescan)
+        task_id = result.get("task_id") if isinstance(result, dict) else None
+        if task_id:
+            print(f"[*] 已入队 task_id={task_id}，等待 qcluster 完成")
+            client.wait_for_task(file_hash, str(task_id), args.timeout)
+        elif isinstance(result, dict) and result.get("message") and not (
+            result.get("md5") or result.get("hash")
+        ):
+            raise SystemExit(f"[x] 未能开始扫描: {result.get('message')}")
         print(f"[*] 扫描完成，耗时 {time.time() - start:.0f}s")
 
         out_dir = args.output / f"{file_path.stem}-{file_hash[:8]}"

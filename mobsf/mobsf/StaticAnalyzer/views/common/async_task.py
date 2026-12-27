@@ -46,7 +46,8 @@ def detect_timeout(sender, task, **kwargs):
         logger.error('Task %s exceeded maximum timeout', task_id)
 
 
-def async_analysis(checksum, api, file_name, func, *args, **kwargs):
+def async_analysis(
+        checksum, api, file_name, func, *args, force=False, **kwargs):
     """Async Analysis Task."""
     # Check if the scan is already completed and successful
     scan_completed = False
@@ -74,9 +75,22 @@ def async_analysis(checksum, api, file_name, func, *args, **kwargs):
         started_at__gte=timezone.now() - timedelta(
             minutes=settings.ASYNC_ANALYSIS_TIMEOUT),
     ).exists()
+    in_progress = EnqueuedTask.objects.filter(
+        checksum=checksum,
+        completed_at__isnull=True,
+    ).exclude(app_name='Failed').exists()
 
-    # Prevent duplicate scans in the last 60 minutes
-    if scan_completed and completed_at_recently:
+    # Prevent duplicate scans in the last 60 minutes unless --rescan
+    if force:
+        if in_progress:
+            msg = ('Analysis already enqueued in the '
+                   f'last {settings.ASYNC_ANALYSIS_TIMEOUT} minutes. '
+                   'Please wait for the current scan to complete.')
+            logger.warning(msg)
+            if api:
+                return {'task_id': None, 'message': msg}
+            return HttpResponseRedirect('/tasks?q=queued')
+    elif scan_completed and completed_at_recently:
         # scan task already completed with success/failure recently
         msg = ('Analysis already completed/failed in the '
                f'last {settings.ASYNC_ANALYSIS_TIMEOUT} minutes. '

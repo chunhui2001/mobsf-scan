@@ -279,7 +279,8 @@ def apk_analysis(request, app_dic, rescan, api):
                 checksum,
                 api,
                 app_dic.get('app_name', ''),
-                apk_analysis_task, checksum, app_dic, rescan)
+                apk_analysis_task, checksum, app_dic, rescan,
+                force=rescan)
         context, err = apk_analysis_task(checksum, app_dic, rescan)
         if err:
             return print_n_send_error_response(request, err, api)
@@ -427,7 +428,8 @@ def src_analysis(request, app_dic, rescan, api):
                     checksum,
                     api,
                     app_dic.get('app_name', ''),
-                    src_analysis_task, checksum, app_dic, rescan, pro_type)
+                    src_analysis_task, checksum, app_dic, rescan, pro_type,
+                    force=rescan)
             context = src_analysis_task(checksum, app_dic, rescan, pro_type)
             return generate_dynamic_src_context(request, context, api)
         else:

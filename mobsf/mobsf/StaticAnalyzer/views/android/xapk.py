@@ -2,6 +2,7 @@
 """Handle XAPK File."""
 import logging
 import subprocess
+import zipfile
 from json import dump, load
 from shutil import move
 from pathlib import Path
@@ -87,6 +88,21 @@ def handle_xapk(app_dic):
     return None
 
 
+def is_android_apk_zip(path):
+    """Return True if path is a ZIP that contains AndroidManifest.xml."""
+    apk_path = Path(path)
+    try:
+        if apk_path.is_symlink() or not apk_path.is_file():
+            return False
+    except OSError:
+        return False
+    try:
+        with zipfile.ZipFile(apk_path) as archive:
+            return 'AndroidManifest.xml' in archive.namelist()
+    except (OSError, zipfile.BadZipFile, RuntimeError):
+        return False
+
+
 def _regular_file(path):
     """Return True for a regular file that is not a symlink or FIFO."""
     try:
@@ -163,11 +179,12 @@ def _extract_sibling_splits(checksum, app_dir, primary, splits, size_budget):
 def handle_split_apk(app_dic):
     """Unzip split APKs and extract sibling splits for native libraries."""
     checksum = app_dic['md5']
-    app_dir = app_dic['app_dir']
+    app_dir = Path(app_dic['app_dir'])
     apks = app_dir / f'{checksum}.apk'
-    # Check if previously extracted
-    manifest = app_dir / 'AndroidManifest.xml'
-    if manifest.exists():
+    # Skip only when the stored file is already a real APK. An extracted
+    # AndroidManifest.xml is not enough: rescan can leave checksum.apk as
+    # the outer .apks container while base.apk sits beside it.
+    if is_android_apk_zip(apks):
         return True
     primary, splits = _collect_split_apks(
         app_dir,

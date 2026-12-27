@@ -20,7 +20,7 @@ build: ## 从 MobSF 源代码构建镜像
 	$(COMPOSE) build
 
 up: ## 启动 MobSF 并等待就绪
-	$(COMPOSE) up -d --force-recreate mobsf
+	$(COMPOSE) up -d --force-recreate
 	@echo "等待 MobSF 就绪..."; \
 	for i in $$(seq 1 60); do \
 		if curl -fs -o /dev/null http://127.0.0.1:$${MOBSF_PORT:-8000}/login/; then echo "MobSF 已就绪: http://127.0.0.1:$${MOBSF_PORT:-8000}"; exit 0; fi; \

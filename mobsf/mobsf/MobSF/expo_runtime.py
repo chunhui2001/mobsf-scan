@@ -23,6 +23,47 @@ def _read_text(path: Path) -> str:
     return value
 
 
+def _payload_files(app_dir: Path, *relative_parts: str):
+    """Yield Payload/*.app/<relative> files without listing the extract tree."""
+    payload = app_dir / 'Payload'
+    try:
+        if not payload.is_dir() or payload.is_symlink():
+            return
+        children = payload.iterdir()
+    except OSError:
+        return
+    for app in children:
+        if not app.name.endswith('.app'):
+            continue
+        try:
+            if app.is_symlink() or not app.is_dir():
+                continue
+        except OSError:
+            continue
+        path = app.joinpath(*relative_parts)
+        if path.is_file():
+            yield path
+
+
+def _app_dir(checksum: str, scan_archive: bool) -> Path | None:
+    if scan_archive:
+        app_dir = get_scan_cache().ensure_workspace(checksum)
+        try:
+            if not app_dir.is_dir() or not any(app_dir.iterdir()):
+                return None
+        except OSError:
+            return None
+        return app_dir
+    from django.conf import settings
+    app_dir = Path(settings.UPLD_DIR) / checksum
+    try:
+        if app_dir.is_symlink() or not app_dir.is_dir():
+            return None
+    except OSError:
+        return None
+    return app_dir
+
+
 def _from_zip(archive: Path) -> str:
     try:
         with zipfile.ZipFile(archive) as zf:
@@ -46,17 +87,18 @@ def _from_zip(archive: Path) -> str:
     return ''
 
 
-def get_expo_runtime_version(checksum: str) -> str:
+def get_expo_runtime_version(checksum: str, scan_archive: bool = True) -> str:
     """
     Return embedded Expo Updates fingerprint for a MobSF upload hash.
 
     Looks at extracted scan dirs first, then the original apk/aab/ipa zip.
     Empty string when missing or not an Expo Updates build.
+    Set scan_archive=False on list pages so large packages are never opened.
     """
     if not checksum or not is_md5(checksum):
         return ''
-    app_dir = get_scan_cache().ensure_workspace(checksum)
-    if not app_dir.is_dir() or not any(app_dir.iterdir()):
+    app_dir = _app_dir(checksum, scan_archive)
+    if app_dir is None:
         return ''
 
     extracted = app_dir / 'assets' / 'fingerprint'
@@ -65,10 +107,13 @@ def get_expo_runtime_version(checksum: str) -> str:
         if value:
             return value
 
-    for fp in app_dir.glob('Payload/*.app/EXUpdates.bundle/fingerprint'):
+    for fp in _payload_files(app_dir, 'EXUpdates.bundle', 'fingerprint'):
         value = _read_text(fp)
         if value:
             return value
+
+    if not scan_archive:
+        return ''
 
     for ext in ('.apk', '.aab', '.ipa', '.xapk', '.apks'):
         archive = app_dir / f'{checksum}{ext}'

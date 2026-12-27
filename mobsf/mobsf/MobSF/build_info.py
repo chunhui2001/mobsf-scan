@@ -6,7 +6,6 @@ import logging
 import zipfile
 from pathlib import Path
 
-from mobsf.MobSF.storage import get_scan_cache
 from mobsf.MobSF.utils import is_md5
 
 logger = logging.getLogger(__name__)
@@ -27,7 +26,7 @@ def _sanitize(info: dict) -> dict:
     return {
         'commit': commit,
         'commit_short': str(
-            info.get('commitShort') or (commit[:7] if commit else '')
+            info.get('commitShort') or (commit[:7] if commit else ''),
         ).strip(),
         'author': author,
         'author_name': str(info.get('authorName') or '').strip(),
@@ -81,29 +80,36 @@ def empty_build_info() -> dict:
     return _sanitize({})
 
 
-def get_build_info(checksum: str) -> dict:
+def get_build_info(checksum: str, scan_archive: bool = True) -> dict:
     """
     Return build_info for a MobSF upload hash.
 
     Always returns the sanitized key set (empty strings when missing) so
     templates like ``{% if e.BUILD_INFO.commit %}`` do not raise
     VariableDoesNotExist under DEBUG.
+    Set scan_archive=False on list pages so large packages are never opened.
     """
+    from mobsf.MobSF.expo_runtime import _app_dir, _payload_files
+
     empty = empty_build_info()
     if not checksum or not is_md5(checksum):
         return empty
-    app_dir = get_scan_cache().ensure_workspace(checksum)
-    if not app_dir.is_dir() or not any(app_dir.iterdir()):
+    app_dir = _app_dir(checksum, scan_archive)
+    if app_dir is None:
         return empty
 
-    for path in (
+    sidecars = [
         app_dir / 'assets' / 'build_info.json',
-        *app_dir.glob('Payload/*.app/build_info.json'),
-    ):
+        *_payload_files(app_dir, 'build_info.json'),
+    ]
+    for path in sidecars:
         if path.is_file():
             info = _parse_bytes(path.read_bytes())
             if info.get('commit') or info.get('author'):
                 return info
+
+    if not scan_archive:
+        return empty
 
     for ext in ('.apk', '.aab', '.ipa', '.xapk', '.apks'):
         archive = app_dir / f'{checksum}{ext}'

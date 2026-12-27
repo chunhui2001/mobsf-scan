@@ -17,6 +17,8 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      MOBSF_ASYNC_ANALYSIS: "1"
     volumes:
       - mobsf_data:/home/mobsf/.MobSF
     extra_hosts:
@@ -30,6 +32,33 @@ services:
     networks:
       br0:
         ipv4_address: 172.16.197.231
+
+  djangoq:
+    image: mobsf-scan/mobsf:local
+    build:
+      context: ./mobsf
+      dockerfile: Dockerfile
+    container_name: mobsf-djangoq
+    restart: unless-stopped
+    entrypoint:
+      - /bin/bash
+      - /home/mobsf/Mobile-Security-Framework-MobSF/scripts/qcluster.sh
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MOBSF_ASYNC_ANALYSIS: "1"
+    volumes:
+      - mobsf_data:/home/mobsf/.MobSF
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      mobsf:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    networks:
+      br0:
 
 volumes:
   mobsf_data:

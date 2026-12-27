@@ -1231,6 +1231,96 @@ class AndroidIconFallbackTests(SimpleTestCase):
             resolved = guess_icon_path((app_dir / 'res').as_posix())
             self.assertEqual(resolved, root_icon.as_posix())
 
+    def test_split_apk_density_icon(self):
+        import tempfile
+        from mobsf.StaticAnalyzer.views.android.icon_analysis import (
+            get_icon_apk_res,
+            guess_icon_path,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = Path(tmp)
+            xml_dir = app_dir / 'res' / 'mipmap-anydpi-v26'
+            xml_dir.mkdir(parents=True)
+            (xml_dir / 'ic_launcher.xml').write_text(
+                '<?xml version="1.0"?><adaptive-icon/>',
+                encoding='utf-8')
+            split_mipmap = (
+                app_dir / 'split_apks' / 'config.xxhdpi'
+                / 'res' / 'mipmap-xxhdpi')
+            split_mipmap.mkdir(parents=True)
+            split_icon = split_mipmap / 'ic_launcher.png'
+            split_icon.write_bytes(self.PNG_SAMPLE)
+            resolved = guess_icon_path((app_dir / 'res').as_posix())
+            self.assertEqual(resolved, split_icon.as_posix())
+            found = get_icon_apk_res({
+                'md5': 'ab' * 16,
+                'app_dir': app_dir.as_posix(),
+                'androguard_apk_icon': 'res/mipmap-xxhdpi/ic_launcher.png',
+            })
+            self.assertEqual(found, split_icon.as_posix())
+
+    def test_packed_split_generic_icon_png(self):
+        import tempfile
+        from mobsf.StaticAnalyzer.views.android.icon_analysis import (
+            guess_icon_path,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = Path(tmp)
+            mipmap = app_dir / 'res' / 'mipmap-xxhdpi-v4'
+            mipmap.mkdir(parents=True)
+            (mipmap / 'ic_launcher.webp').write_bytes(b'')
+            xml_dir = app_dir / 'res' / 'mipmap-anydpi-v26'
+            xml_dir.mkdir(parents=True)
+            (xml_dir / 'ic_launcher.xml').write_text('<x/>', encoding='utf-8')
+            split_drawable = (
+                app_dir / 'split_apks' / 'split_config.xxhdpi'
+                / 'res' / 'drawable-xxhdpi-v4')
+            split_drawable.mkdir(parents=True)
+            split_icon = split_drawable / 'icon.png'
+            split_icon.write_bytes(self.PNG_SAMPLE)
+            resolved = guess_icon_path((app_dir / 'res').as_posix())
+            self.assertEqual(resolved, split_icon.as_posix())
+
+    def test_ic_launcher_still_preferred_over_generic_icon(self):
+        import tempfile
+        from mobsf.StaticAnalyzer.views.android.icon_analysis import (
+            guess_icon_path,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = Path(tmp)
+            mipmap = app_dir / 'res' / 'mipmap-xxhdpi'
+            mipmap.mkdir(parents=True)
+            launcher = mipmap / 'ic_launcher.webp'
+            launcher.write_bytes(self.PNG_SAMPLE)
+            split_drawable = (
+                app_dir / 'split_apks' / 'split_config.xxhdpi'
+                / 'res' / 'drawable-xxhdpi-v4')
+            split_drawable.mkdir(parents=True)
+            (split_drawable / 'icon.png').write_bytes(self.PNG_SAMPLE)
+            resolved = guess_icon_path((app_dir / 'res').as_posix())
+            self.assertEqual(resolved, launcher.as_posix())
+
+    def test_split_apk_symlink_res_is_ignored(self):
+        import tempfile
+        from mobsf.StaticAnalyzer.views.android.icon_analysis import (
+            guess_icon_path,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = Path(tmp)
+            (app_dir / 'res').mkdir()
+            outside = Path(tmp) / 'outside'
+            outside.mkdir()
+            bait = outside / 'ic_launcher.png'
+            bait.write_bytes(self.PNG_SAMPLE)
+            split = app_dir / 'split_apks' / 'evil'
+            split.mkdir(parents=True)
+            (split / 'res').symlink_to(outside)
+            resolved = guess_icon_path((app_dir / 'res').as_posix())
+            self.assertNotEqual(resolved, bait.as_posix())
+            if resolved:
+                self.assertNotEqual(
+                    Path(resolved).resolve(), bait.resolve())
+
     def test_convert_axml_to_xml_accepts_plain_text_xml(self):
         import tempfile
         from mobsf.StaticAnalyzer.views.android.icon_analysis import (

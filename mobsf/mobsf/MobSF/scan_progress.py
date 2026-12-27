@@ -15,6 +15,10 @@ from datetime import (
 from pathlib import Path
 
 MD5_PATTERN = re.compile(r'^[0-9a-f]{32}$')
+_PACKAGE_SUFFIXES = (
+    '', '.apk', '.aab', '.ipa', '.xapk', '.apks', '.zip',
+    '.jar', '.aar', '.so', '.dylib', '.a', '.dex', '.appx',
+)
 DEFAULT_SEC_PER_MB = 6.0
 MIN_ESTIMATE = 30
 MAX_ESTIMATE = 45 * 60
@@ -176,12 +180,9 @@ def upload_bytes(root, checksum):
     if directory.parent != base or not directory.is_dir():
         return 0
     best = 0
-    try:
-        children = list(directory.iterdir())
-    except OSError:
-        return 0
-    for child in children:
-        size = _package_file_size(directory, checksum, child)
+    for suffix in _PACKAGE_SUFFIXES:
+        size = _package_file_size(
+            directory, checksum, directory / f'{checksum}{suffix}')
         if size > best:
             best = size
     return best

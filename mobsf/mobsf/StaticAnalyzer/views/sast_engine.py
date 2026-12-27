@@ -29,8 +29,10 @@ def get_multiprocessing_strategy():
         # Set to billiard for async analysis
         mp = 'billiard'
     else:
-        # Defaults to processpoolexecutor for sync analysis
-        mp = 'default'
+        # Gunicorn --threads plus ProcessPoolExecutor forks from a
+        # worker thread. filelock>=3.30 then raises:
+        # os.fork is unsafe while filelock is changing descriptor ownership
+        mp = 'thread'
     return mp
 
 

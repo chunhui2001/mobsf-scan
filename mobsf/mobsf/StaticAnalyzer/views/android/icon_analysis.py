@@ -88,6 +88,20 @@ def _is_valid_icon_file(file_path):
         return False
 
 
+def _is_stub_icon_xml(file_path):
+    """True for empty / packer stub XML such as SecNeo '<x/>'."""
+    try:
+        path = Path(file_path)
+        if not path.is_file() or is_pipe_or_link(path):
+            return True
+        data = path.read_bytes().strip()
+        # Packer stubs like '<x/>' are a few bytes;
+        # real adaptive/vector XML is larger.
+        return not data or len(data) < 8
+    except OSError:
+        return True
+
+
 def _search_folder(src, file_pattern):
     matches = []
     for root, _, filenames in os.walk(src):
@@ -138,6 +152,43 @@ def _is_safe_icon_path(root, icon_file):
     except (OSError, ValueError):
         return False
     return is_safe_path(resolved_root, resolved_icon, relative_icon)
+
+
+def _split_res_roots(app_dir):
+    """res/ directories extracted from sibling split APKs."""
+    splits = Path(app_dir) / 'split_apks'
+    try:
+        if splits.is_symlink() or not splits.is_dir():
+            return []
+        children = list(splits.iterdir())
+    except OSError:
+        return []
+    roots = []
+    for child in children:
+        try:
+            if child.is_symlink() or not child.is_dir():
+                continue
+            res = child / 'res'
+            if res.is_symlink() or not res.is_dir():
+                continue
+        except OSError:
+            continue
+        roots.append(res)
+    return roots
+
+
+def _icon_under_res(app_dir, res_root, icon_name):
+    """Resolve a package-relative icon path onto one extracted res/ tree."""
+    rel = Path(str(icon_name or ''))
+    if rel.parts and rel.parts[0] == 'res':
+        rel = Path(*rel.parts[1:])
+    if not rel.parts or is_path_traversal(rel.as_posix()):
+        return None
+    candidate = res_root / rel
+    if (_is_valid_icon_file(candidate)
+            and _is_safe_icon_path(app_dir, candidate)):
+        return candidate.as_posix()
+    return None
 
 
 def _extract_drawable_refs_from_xml(xml_path):
@@ -228,6 +279,7 @@ def guess_icon_path(res_dir):
     app_dir = res_path.parent
     apktool_res = app_dir / 'apktool_out' / 'res'
     search_roots = [r for r in (res_path, apktool_res) if r.exists()]
+    search_roots.extend(_split_res_roots(app_dir))
 
     res_index = _index_res_files(search_roots)
     manifest_icon_names = _extract_manifest_icon_names(app_dir)
@@ -280,6 +332,18 @@ def guess_icon_path(res_dir):
                 and _is_valid_icon_file(root_icon)):
             return root_icon.as_posix()
 
+    # Packed / split APKs (e.g. SecNeo) often leave ic_launcher empty and
+    # ship a valid @drawable/icon raster in a density split instead.
+    generic_icon_matches = [
+        match
+        for fname in ('icon.png', 'icon.webp')
+        for match in res_index.get(fname, ())
+    ]
+    generic_icon_matches.sort(key=_density_rank)
+    for match in generic_icon_matches:
+        if _is_valid_icon_file(match):
+            return match
+
     # Follow adaptive-icon / layer-list XML references using the indexed map
     xml_candidates = [
         p for fname, paths in res_index.items()
@@ -309,7 +373,9 @@ def guess_icon_path(res_dir):
     for fname in xml_fallbacks:
         for xml_path in res_index.get(fname, ()):
             path = Path(xml_path)
-            if path.is_file() and not is_pipe_or_link(path):
+            if (path.is_file()
+                    and not is_pipe_or_link(path)
+                    and not _is_stub_icon_xml(path)):
                 return path.as_posix()
 
     return ''
@@ -470,14 +536,21 @@ def get_icon_apk_res(app_dic):
             if _is_valid_icon_file(candidate):
                 icon_src = candidate.as_posix()
             else:
-                guessed = guess_icon_path(str(res_path))
-                if guessed and guessed.endswith('.xml'):
-                    try:
-                        icon_name = Path(guessed).relative_to(app_dir).as_posix()
-                    except ValueError:
-                        icon_name = guessed
-                else:
-                    icon_src = guessed
+                for split_res in _split_res_roots(app_dir):
+                    found = _icon_under_res(app_dir, split_res, icon_name)
+                    if found:
+                        icon_src = found
+                        break
+                if not icon_src:
+                    guessed = guess_icon_path(str(res_path))
+                    if guessed and guessed.endswith('.xml'):
+                        try:
+                            icon_name = Path(guessed).relative_to(
+                                app_dir).as_posix()
+                        except ValueError:
+                            icon_name = guessed
+                    else:
+                        icon_src = guessed
 
         if icon_name and icon_name.endswith('.xml'):
             # Handle XML icon case

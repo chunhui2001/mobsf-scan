@@ -40,9 +40,9 @@ from mobsf.MobSF.utils import (
     replace,
     scan_state_dir,
 )
-from mobsf.MobSF.build_info import get_build_info
+from mobsf.MobSF.build_info import empty_build_info, get_build_info
 from mobsf.MobSF.signing_info import build_package_signing
-from mobsf.MobSF.expo_env import get_expo_env
+from mobsf.MobSF.expo_env import empty_expo_env, get_expo_env
 from mobsf.MobSF.expo_runtime import get_expo_runtime_version
 from mobsf.MobSF.init import api_key
 from mobsf.MobSF.min_os import (
@@ -87,7 +87,10 @@ HTTP_BAD_REQUEST = 400
 HTTP_STATUS_404 = 404
 HTTP_SERVER_ERROR = 500
 NO_SCORECARD_EXT = ('.so', '.dylib', '.a')
-SUMMARY_CACHE_TTL = 24 * 60 * 60
+_SCAN_LIST_FIELDS = (
+    'MD5', 'FILE_NAME', 'APP_NAME', 'PACKAGE_NAME', 'VERSION_NAME',
+    'TIMESTAMP', 'ANALYZER', 'SCAN_TYPE',
+)
 logger = logging.getLogger(__name__)
 register.filter('key', key)
 register.filter('malware_first', malware_first)
@@ -361,7 +364,11 @@ def _suppression_revisions(packages):
 def _appsec_summaries(entries):
     """Scorecard summaries per MD5, cached per scan and suppression state."""
     # Imported here: db_interaction imports this module.
-    from mobsf.StaticAnalyzer.views.common.appsec import appsec_summary
+    from mobsf.StaticAnalyzer.views.common.appsec import (
+        SUMMARY_CACHE_TTL,
+        appsec_cache_key,
+        appsec_summary,
+    )
     summaries = {}
     pending = {}
     revisions = _suppression_revisions(
@@ -371,9 +378,8 @@ def _appsec_summaries(entries):
         if (entry['ANALYZER'] == 'static_analyzer_windows'
                 or name.endswith(NO_SCORECARD_EXT)):
             continue
-        stamp = entry['TIMESTAMP'].timestamp() if entry['TIMESTAMP'] else 0
         revision = revisions.get(entry['PACKAGE_NAME'], '')
-        key = f'appsec_summary:{entry["MD5"]}:{stamp}:{revision}'
+        key = appsec_cache_key(entry['MD5'], entry['TIMESTAMP'], revision)
         cached = cache.get(key)
         if cached is not None:
             summaries[entry['MD5']] = cached or None
@@ -392,11 +398,25 @@ def _appsec_summaries(entries):
     return summaries
 
 
+def _list_package_meta(entry):
+    """Expo / build sidecars for a list row. Skip unfinished and zip reads."""
+    if not entry.get('APP_NAME') and not entry.get('PACKAGE_NAME'):
+        return '', empty_expo_env(), empty_build_info()
+    checksum = entry['MD5']
+    return (
+        get_expo_runtime_version(checksum, scan_archive=False),
+        get_expo_env(checksum, scan_archive=False),
+        get_build_info(checksum, scan_archive=False),
+    )
+
+
 def _recent_scans_context(page_size=10, page_number=1):
     """Context for the Recent Scans list."""
     entries = []
     paginator = Paginator(
-        RecentScansDB.objects.all().order_by('-TIMESTAMP').values(), page_size)
+        RecentScansDB.objects.all().order_by('-TIMESTAMP').values(
+            *_SCAN_LIST_FIELDS),
+        page_size)
     page_obj = paginator.get_page(page_number)
     page_obj.page_size = page_size
     md5_list = [i['MD5'] for i in page_obj]
@@ -448,9 +468,10 @@ def _recent_scans_context(page_size=10, page_number=1):
         entry['APPSEC'] = summaries.get(entry['MD5'])
         entry['SHA1'] = info.get('SHA1', '')
         entry['SHA256'] = info.get('SHA256', '')
-        entry['RUNTIME_VERSION'] = get_expo_runtime_version(entry['MD5'])
-        entry['EXPO_ENV'] = get_expo_env(entry['MD5'])
-        entry['BUILD_INFO'] = get_build_info(entry['MD5'])
+        runtime, expo_env, build_info = _list_package_meta(entry)
+        entry['RUNTIME_VERSION'] = runtime
+        entry['EXPO_ENV'] = expo_env
+        entry['BUILD_INFO'] = build_info
 
         if entry['FILE_NAME'].endswith('.ipa'):
             entry['BUNDLE_HASH'] = get_md5(
