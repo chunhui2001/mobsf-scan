@@ -194,8 +194,10 @@ xcrun simctl addmedia booted "/path/to/images/**/*.{png,jpg}"</pre>
             <h5><i class="fas fa-list"></i> 查看 Available AVD</h5>
             <div class="cmd-group">
               <h6>列出系统镜像</h6>
-              <p class="cmd-desc">查看可下载的系统镜像</p>
+              <p class="cmd-desc">查看可下载的 sdk</p>
               <pre>sdkmanager --list | grep "system-images"</pre>
+              <p class="cmd-desc">查看已安装的 sdk</p>
+              <pre>sdkmanager --list_installed</pre>
             </div>
             <div class="cmd-group">
               <h6>列出已创建的 AVD</h6>

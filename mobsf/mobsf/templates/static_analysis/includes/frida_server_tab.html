@@ -1424,7 +1424,14 @@ log "ramdisk-qemu.img from vendor_ramdisk.img (no ramdisk.img in soong-only out)
 cp -f "$OUT/vendor_ramdisk.img" "$OUT/ramdisk-qemu.img"
 ls -lh "$OUT/ramdisk-qemu.img"
 
-ABI=arm64-v8a
+prop() { grep -E "^$1=" "$OUT/system/build.prop" | tail -1 | cut -d= -f2- | tr -d '\r'; }
+API=$(prop ro.system.build.version.sdk)
+API=${API:-$(prop ro.build.version.sdk)}
+ABI=$(prop ro.product.cpu.abi)
+ABI=${ABI:-$(prop ro.system.product.cpu.abi)}
+ABI=${ABI:-$(prop ro.product.cpu.abilist | cut -d, -f1)}
+[[ -n "${API:-}" &amp;&amp; -n "${ABI:-}" ]] || { log "cannot read API/ABI from $OUT/system/build.prop"; exit 1; }
+log "API=$API ABI=$ABI"
 DST="$OUT/emulator/$ABI"
 rm -rf "$DST"
 mkdir -p "$DST"
@@ -1436,18 +1443,38 @@ for f in advancedFeatures.ini kernel-ranchu kernel_cmdline.txt encryptionkey.img
 done
 cp -f "$OUT/system/build.prop" "$DST/build.prop"
 cat &gt; "$DST/source.properties" &lt;&lt;PROP
-Pkg.Desc=AOSP userdebug System Image API 37
+Pkg.Desc=AOSP userdebug System Image API $API
 Pkg.Revision=1
-AndroidVersion.ApiLevel=37
-SystemImage.Abi=arm64-v8a
+AndroidVersion.ApiLevel=$API
+SystemImage.Abi=$ABI
 SystemImage.TagId=aosp_userdebug
 SystemImage.TagDisplay=AOSP userdebug
 PROP
+cat &gt; "$DST/package.xml" &lt;&lt;XML
+&lt;?xml version="1.0" encoding="UTF-8" standalone="yes"?&gt;
+&lt;ns2:repository xmlns:ns2="http://schemas.android.com/repository/android/common/02"
+                xmlns:ns12="http://schemas.android.com/sdk/android/repo/sys-img2/03"&gt;
+  &lt;localPackage path="system-images;android-$API;aosp_userdebug;$ABI" obsolete="false"&gt;
+    &lt;type-details xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ns12:sysImgDetailsType"&gt;
+      &lt;api-level&gt;$API&lt;/api-level&gt;
+      &lt;base-extension&gt;true&lt;/base-extension&gt;
+      &lt;tag&gt;
+        &lt;id&gt;aosp_userdebug&lt;/id&gt;
+        &lt;display&gt;AOSP userdebug&lt;/display&gt;
+      &lt;/tag&gt;
+      &lt;abi&gt;$ABI&lt;/abi&gt;
+    &lt;/type-details&gt;
+    &lt;revision&gt;&lt;major&gt;1&lt;/major&gt;&lt;/revision&gt;
+    &lt;display-name&gt;AOSP userdebug $ABI System Image&lt;/display-name&gt;
+  &lt;/localPackage&gt;
+&lt;/ns2:repository&gt;
+XML
 
 log "zip"
 ( cd "$OUT/emulator" &amp;&amp; zip -r -0 "$OUT/sdk-repo-linux-system-images-eng.$USER.zip" "$ABI" )
 ls -lh "$OUT/sdk-repo-linux-system-images-eng.$USER.zip"
 unzip -l "$OUT/sdk-repo-linux-system-images-eng.$USER.zip" | head -40
+log "unpack dir: system-images/android-$API/aosp_userdebug/"
 log "done"
 EOF
 
@@ -1458,17 +1485,19 @@ $ ~/aosp/pack_avd.sh
 > -rw-rw-r-- 1 keesh keesh 83M ... vendor-qemu.img
 > 06:25:34 system-qemu.img (from vbmeta+super)
 > -rw-rw-r-- 1 keesh keesh 2.6G ... system-qemu.img
+> 06:25:40 API=37 ABI=arm64-v8a
 > 06:25:41 zip
 > -rw-rw-r-- 1 keesh keesh 3.3G ... sdk-repo-linux-system-images-eng.keesh.zip
+> unpack dir: system-images/android-37/aosp_userdebug/
 > done
 
-# 不解压 zip，只看包内 source.properties（确认 ApiLevel，用来决定 android-XX）
-# 显示文件路径
+# 不解压 zip，只看包内元数据。ApiLevel 决定 android-XX（本树示例 37）；package.xml 内容见 9.4.7。
+# 显示文件路径（新 pack_avd.sh 两条都应有；旧 zip 没有 package.xml 是正常的）
+$ unzip -l ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip | grep package.xml
 $ unzip -l ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip | grep source.properties
 
-# 查看文件内容
-$ unzip -p ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip arm64-v8a/source.properties
-
+# 查看 source.properties（确认 ApiLevel / TagId / Abi；zip 内目录名就是 Abi）
+$ unzip -p ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip '*/source.properties'
 > Pkg.Desc=AOSP userdebug System Image API 37
 > Pkg.Revision=1
 > AndroidVersion.ApiLevel=37
@@ -1478,13 +1507,21 @@ $ unzip -p ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.kee
 
 # --- 以下在 macOS ---
 # 只拉这个 zip（约 3.3G），不要 scp 整个 sdk-repo/
-$ scp user@&lt;Ubuntu虚拟机IP&gt;:~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip ~/aosp-sysimg.zip
+$ scp -v -P 2224 user@&lt;Ubuntu虚拟机IP&gt;:~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip ~/Desktop/sdk-repo-linux-system-images-eng.keesh.zip
 
-# 解压进本机 SDK。android-XX 以 zip 内 source.properties 为准（本树 37）。
-$ mkdir -p "$ANDROID_HOME/system-images/android-37/aosp_userdebug"
-$ unzip -o ~/aosp-sysimg.zip -d "$ANDROID_HOME/system-images/android-37/aosp_userdebug"
-# 目录里应有 arm64-v8a/system.img
-# 下面 -k 用 system-images;android-37;aosp_userdebug;arm64-v8a
+# 解压进本机 SDK。android-XX 和 ABI 以 zip 内 source.properties 为准，不要写死 37 / arm64-v8a。
+$ eval "$(unzip -p ~/aosp-sysimg.zip '*/source.properties' | awk -F= '/^AndroidVersion.ApiLevel=/{printf "API=%s\n",$2} /^SystemImage.Abi=/{printf "ABI=%s\n",$2}')"
+$ echo "API=$API ABI=$ABI"
+
+$ mkdir -p "$ANDROID_HOME/system-images/android-$API/aosp_userdebug"
+$ unzip -o ~/aosp-sysimg.zip -d "$ANDROID_HOME/system-images/android-$API/aosp_userdebug"
+
+# 确认解压后的目录，以及 sdkmanager 是否认到这份镜像（不是建 AVD）
+$ ls "$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI/system.img"
+$ sdkmanager --list_installed | grep aosp_userdebug
+# 期望：system-images;android-$API;aosp_userdebug;$ABI
+# 没有 aosp_userdebug：zip 里可能没有 package.xml，按 9.4.7 补后再查
+# 下面 -k 用 system-images;android-$API;aosp_userdebug;$ABI（四段含义见 9.4.7）
 
 # -n AVD 名；-k 系统镜像（userdebug）；-d 只是外壳/屏幕档，不是 Pixel 真机
 # -n 只能字母数字和 . _ -，不要空格或中文。-n "Pixel 10a ROOT" 会报
@@ -1494,10 +1531,10 @@ $ unzip -o ~/aosp-sysimg.zip -d "$ANDROID_HOME/system-images/android-37/aosp_use
 # 折叠：-d pixel_fold / pixel_9_pro_fold / pixel_10_pro_fold
 # 平板皮肤：-d pixel_tablet（平板系统布局见后文 sdk_tablet*）
 # 列出设备 ID：pixel_7、pixel_7_pro、pixel_8a、pixel_9_pro 等。这只影响外观和分辨率，不编译 Tensor 镜像。
-# avdmanager list device | grep -i pixel
+$ avdmanager list device | grep -i pixel
 
 # 创建模拟器
-$ avdmanager create avd -n Pixel_10a_ROOT -k "system-images;android-37;aosp_userdebug;arm64-v8a" -d pixel_10a --force
+$ avdmanager create avd -n Pixel_10a_ROOT -k "system-images;android-$API;aosp_userdebug;$ABI" -d pixel_10a --force
 
 # 立刻列出本机 AVD，应出现 Pixel_10a_ROOT（这是 -n，不是 Studio 显示名）。不必重启 Studio。
 # 没有这一行：创建可能失败；或 ANDROID_AVD_HOME / ANDROID_SDK_HOME 指向了别的目录。
@@ -1826,9 +1863,9 @@ source ./build/envsetup.sh
 list_products | grep -E '^sdk_phone'
 list_releases sdk_phone64_arm64</code></pre>
             <p>主路径的 lunch / make 已在上面做过。解压 zip 后（见 9.4.5 / 9.4.6），只在创建 AVD 时加 Pixel 设备 ID：</p>
-            <pre><code># -k 用 9.4.6 解压后的路径，不要用 google_apis Play 镜像
+            <pre><code># -k 用 9.4.4 / 9.4.6 解压后的路径（API/ABI 来自 zip 内 source.properties），不要用 google_apis Play 镜像
 avdmanager create avd -n AospUserdebug \
-  -k "system-images;android-37;aosp_userdebug;arm64-v8a" \
+  -k "system-images;android-$API;aosp_userdebug;$ABI" \
   -d pixel_7_pro --force
 emulator -avd AospUserdebug</code></pre>
             <p>不想自己编译时，直接下官方镜像（通常不是 userdebug，Frida 可能拿不到 <code>adb root</code>，主路径不要用这条凑合）：</p>
@@ -2134,7 +2171,7 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
               <code>make -j</code> 在 soong-only 下编的是 <code>system.img</code> / <code>super.img</code>，<strong>不会</strong>生成 <code>*-qemu.img</code>。
               qemu 包装规则在 Make 的 <code>Makefile</code> 里；linux-arm64 主机上 soong_ui 会强制 <code>SOONG_ONLY=true</code>，<code>--no-soong-only</code> 改不掉，所以走 9.4.4 的 <code>pack_avd.sh</code>，不是重编。
               产物目录是 <code>emu64a</code>。本树 API 是 37。Cuttlefish / Pixel 真机不要跑这步。
-              zip 根必须是 <code>arm64-v8a/</code>；<code>OUT</code> 必须是绝对路径（先 <code>cd emulator</code> 再写相对 <code>$OUT/...</code> 会失败）。
+              zip 根必须是 ABI 目录（本树 <code>arm64-v8a/</code>，由 <code>build.prop</code> 决定）；<code>OUT</code> 必须是绝对路径（先 <code>cd emulator</code> 再写相对 <code>$OUT/...</code> 会失败）。
             </p>
             <p class="small text-muted mb-2">产物位置：</p>
             <div class="table-responsive mb-3">
@@ -2167,12 +2204,99 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
             <p><strong>9.4.6 导入 macOS Android Studio</strong></p>
             <ol>
               <li>从虚拟机只复制上一节的 <code>*system-images*.zip</code> 到 macOS，不要复制整个 <code>sdk-repo/</code>。</li>
-              <li>解压到 <code>$ANDROID_HOME/system-images/android-XX/aosp_userdebug/</code>，使其中有 <code>arm64-v8a/system.img</code>。API 目录以 zip 内 <code>source.properties</code> 为准。</li>
-              <li>用 <code>avdmanager create avd -k "system-images;android-XX;aosp_userdebug;arm64-v8a"</code> 创建 AVD（见 9.4.4 命令块）。不要走 SDK Update Sites，除非是 Android 12 及更早且真有 <code>repo-sys-img.xml</code>。</li>
+              <li>解压到 <code>$ANDROID_HOME/system-images/android-XX/aosp_userdebug/</code>，使其中有 <code>$ABI/system.img</code>。API 和 ABI 以 zip 内 <code>source.properties</code> 为准。ABI 目录没有 <code>package.xml</code> 时按 <a href="#frida-sec-package-xml">9.4.7</a> 补。字段含义与为何 <code>sdkmanager --list</code> 看不到，见 <a href="#frida-sec-sysimg-pkg">9.4.7</a>。</li>
+              <li>用 <code>avdmanager create avd -k "system-images;android-$API;aosp_userdebug;$ABI"</code> 创建 AVD（见 9.4.4 命令块）。不要走 SDK Update Sites，除非是 Android 12 及更早且真有 <code>repo-sys-img.xml</code>。命名约定见 <a href="#frida-sec-sysimg-pkg">9.4.7</a>。</li>
             </ol>
             <p class="text-muted small">
               导入成功后，在 macOS 上启动这份 userdebug AVD，回到第 5.4 节验证 <code>adb root</code>，再按第 6 节安装 frida-server。
               这就是主路径的终点：Ubuntu 只负责编译，模拟器和 Frida 都在 macOS 上跑。
+            </p>
+
+            <p id="frida-sec-sysimg-pkg"><strong>9.4.7 SDK 系统镜像 package path 命名约定</strong></p>
+            <p>
+              <code>avdmanager -k</code> / <code>sdkmanager</code> 用的不是 zip 文件名，而是把磁盘路径的 <code>/</code> 换成 <code>;</code>：
+            </p>
+            <pre><code>$ANDROID_HOME/system-images/android-37/aosp_userdebug/arm64-v8a/
+→ system-images;android-37;aosp_userdebug;arm64-v8a</code></pre>
+            <p>
+              API / ABI 随构建变，以 zip 内 <code>source.properties</code> 为准（本树示例 37 / arm64-v8a）。
+              zip 根已是 ABI 目录（如 <code>arm64-v8a/</code>），所以解压目标是 tag 层 <code>android-$API/aosp_userdebug</code>，不要再套一层 ABI。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 10rem;">字段</th><th style="width: 14rem;">本树取值</th><th>从哪来</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>包类型</td>
+                    <td><code>system-images</code></td>
+                    <td>固定。模拟器系统镜像都是这个。</td>
+                  </tr>
+                  <tr>
+                    <td>API</td>
+                    <td><code>android-37</code>（本树示例）</td>
+                    <td>目录名，对齐 <code>source.properties</code> 的 <code>AndroidVersion.ApiLevel</code>。由 9.4.4 <code>pack_avd.sh</code> 从 <code>build.prop</code> 读出，不要写死。</td>
+                  </tr>
+                  <tr>
+                    <td>tag</td>
+                    <td><code>aosp_userdebug</code></td>
+                    <td>目录名，对齐 <code>SystemImage.TagId</code>。来自 9.4.4 <code>pack_avd.sh</code> 和解压目录，不是 Google 仓库官方 tag。</td>
+                  </tr>
+                  <tr>
+                    <td>ABI</td>
+                    <td><code>arm64-v8a</code>（本树示例）</td>
+                    <td>目录名，对齐 <code>SystemImage.Abi</code>。由 9.4.4 <code>pack_avd.sh</code> 从 <code>build.prop</code> 的 <code>ro.product.cpu.abi</code> 读出，不要写死。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              官方常见 tag 是 <code>default</code>（AOSP）、<code>google_apis</code>、<code>google_apis_playstore</code>。
+              官方 AOSP 一般写成 <code>system-images;android-37;default;arm64-v8a</code>。
+              <code>userdebug</code> 是编译变体（user / userdebug / eng），不是 SDK 的一级分类。
+            </p>
+            <p>
+              目录名、<code>source.properties</code>、<code>package.xml</code> 的 <code>path</code> 三处必须一致。
+              目录叫 <code>aosp_userdebug</code>、properties 里却写 <code>TagId=default</code> 时，
+              <code>avdmanager</code> 常报 <code>Package path is not valid</code>。
+            </p>
+            <p>
+              <code>sdkmanager --list | grep "system-images"</code> 混了 Installed 和 Available；grep 到的多半是 Google 仓库里的包。
+              自定义 tag <strong>不会</strong>出现在 Available。
+              旧 zip 或没跑新 <code>pack_avd.sh</code> 时，解压后通常只有 <code>source.properties</code>，没有 <code>package.xml</code>，不少版本的 <code>--list</code> 就不进 Installed。
+              应查：
+            </p>
+            <pre><code>sdkmanager --list_installed | grep aosp_userdebug
+ls "$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI/system.img"</code></pre>
+            <p>
+              <code>avdmanager create avd -k "system-images;android-$API;aosp_userdebug;$ABI"</code> 认的是目录 + 元数据，不依赖它出现在 <code>--list</code> 的 Available 里。
+              要让 <code>--list_installed</code> / Studio 认出来，在 ABI 目录补 <code>package.xml</code>（不要抄官方镜像里带 Google license 的那份）。
+              9.4.4 的 <code>pack_avd.sh</code> 已把同样内容打进 zip；旧 zip 没有时在 macOS 上补（<code>API</code> / <code>ABI</code> 与 9.4.4 从 zip 读的相同）：
+            </p>
+            <pre id="frida-sec-package-xml"><code>eval "$(unzip -p ~/aosp-sysimg.zip '*/source.properties' | awk -F= '/^AndroidVersion.ApiLevel=/{printf "API=%s\n",$2} /^SystemImage.Abi=/{printf "ABI=%s\n",$2}')"
+IMG="$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI"
+cat &gt; "$IMG/package.xml" &lt;&lt;EOF
+&lt;?xml version="1.0" encoding="UTF-8" standalone="yes"?&gt;
+&lt;ns2:repository xmlns:ns2="http://schemas.android.com/repository/android/common/02"
+                xmlns:ns12="http://schemas.android.com/sdk/android/repo/sys-img2/03"&gt;
+  &lt;localPackage path="system-images;android-$API;aosp_userdebug;$ABI" obsolete="false"&gt;
+    &lt;type-details xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ns12:sysImgDetailsType"&gt;
+      &lt;api-level&gt;$API&lt;/api-level&gt;
+      &lt;base-extension&gt;true&lt;/base-extension&gt;
+      &lt;tag&gt;
+        &lt;id&gt;aosp_userdebug&lt;/id&gt;
+        &lt;display&gt;AOSP userdebug&lt;/display&gt;
+      &lt;/tag&gt;
+      &lt;abi&gt;$ABI&lt;/abi&gt;
+    &lt;/type-details&gt;
+    &lt;revision&gt;&lt;major&gt;1&lt;/major&gt;&lt;/revision&gt;
+    &lt;display-name&gt;AOSP userdebug $ABI System Image&lt;/display-name&gt;
+  &lt;/localPackage&gt;
+&lt;/ns2:repository&gt;
+EOF
+sdkmanager --list_installed | grep aosp_userdebug</code></pre>
+            <p class="text-muted small">
+              <code>path</code>、<code>&lt;tag&gt;&lt;id&gt;</code>、<code>&lt;abi&gt;</code>、<code>&lt;api-level&gt;</code> 必须对上目录名和 <code>source.properties</code>。
+              写好后仍不出现：删 <code>$ANDROID_HOME/.knownPackages</code> 再跑 <code>--list_installed</code>（SDK 缓存）。
             </p>
             <div class="alert alert-secondary mb-0" role="note">
               <strong>收尾：</strong>实验结束停止 Hook 和 frida-server，断开 Wi-Fi 代理，并从测试设备移除测试 CA。
@@ -2195,7 +2319,9 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
   font-size: 1.05rem;
 }
 #frida-pane .frida-card h5:first-of-type { margin-top: 1rem; }
-#frida-pane .frida-card h5[id] { scroll-margin-top: 0.75rem; }
+#frida-pane .frida-card h5[id],
+#frida-pane .frida-card p[id],
+#frida-pane .frida-card pre[id] { scroll-margin-top: 0.75rem; }
 #frida-pane .frida-scan-meta {
   color: #6c757d;
   font-size: 0.88rem;
