@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mobsf-scan — local MobSF for APK / AAB / IPA</title>
+  <meta name="description" content="Source-built MobSF workstation for scanning APK, AAB, and IPA packages. CLI reports, extract checks, AntiSPY, signing, and install QR.">
+  <link rel="canonical" href="https://chunhui2001.github.io/mobsf-scan/">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c1017'/%3E%3Cpath d='M8 22V10h3.2l4.8 8.4L20.8 10H24v12h-2.6v-7.3L16.8 22h-1.6l-4.6-7.3V22H8z' fill='%233dffa6'/%3E%3C/svg%3E">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="brand" href="./">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#141a24"/>
+          <path d="M8 22V10h3.2l4.8 8.4L20.8 10H24v12h-2.6v-7.3L16.8 22h-1.6l-4.6-7.3V22H8z" fill="#3dffa6"/>
+        </svg>
+        mobsf-scan
+      </a>
+      <nav class="nav">
+        <a class="hide-sm" href="#features" data-i="nav.features">特性</a>
+        <a class="hide-sm" href="#roadmap" data-i="nav.roadmap">路线</a>
+        <a href="https://github.com/chunhui2001/mobsf-scan">GitHub</a>
+        <div class="lang" role="group" aria-label="Language">
+          <button type="button" id="btn-zh" aria-pressed="true">中文</button>
+          <button type="button" id="btn-en" aria-pressed="false">EN</button>
+        </div>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="kicker" data-i="hero.kicker">v1.0.0 · 2026-12-27</div>
+      <h1 data-i="hero.title">本地源码构建的 MobSF，扫描 APK / AAB / IPA</h1>
+      <p class="lede" data-i="hero.lede">把 Mobile Security Framework 放进本仓库，用 Makefile 构建镜像、REST 出报告。额外提供解压密钥检查、签名页、安装二维码和 APK 防抓包体检。</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/chunhui2001/mobsf-scan" data-i="cta.github">查看源码</a>
+        <a class="btn btn-ghost" href="https://github.com/chunhui2001/mobsf-scan/releases/tag/v1.0.0">v1.0.0</a>
+        <a class="btn btn-ghost" href="https://github.com/chunhui2001/mobsf-scan/blob/main/docs/用户手册.md" data-i="cta.handbook">用户手册</a>
+      </div>
+      <div class="badges">
+        <span>GPL-3.0</span>
+        <span>MobSF 4.7.2</span>
+        <span>APK · AAB · IPA</span>
+        <span>Docker · Makefile</span>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 data-i="features.title">已经能做什么</h2>
+      <div class="grid">
+        <article class="card">
+          <h3 data-i="f1.t">CLI 扫描与报告</h3>
+          <p data-i="f1.d">上传到本地 MobSF REST API，写出 JSON、PDF、评分卡。成功扫描 exit 0；High 数量与评分只打印，不挡退出码。</p>
+        </article>
+        <article class="card">
+          <h3 data-i="f2.t">解压检查</h3>
+          <p data-i="f2.d">Bundle、Source Map、密钥文件、关键字 grep，可选 Gitleaks。不依赖 MobSF 也能跑。</p>
+        </article>
+        <article class="card">
+          <h3 data-i="f3.t">AntiSPY（APK）</h3>
+          <p data-i="f3.d">防抓包体检：明文流量、证书固定、调试开关、加固 SDK，结果写入报告 Tab。</p>
+        </article>
+        <article class="card">
+          <h3 data-i="f4.t">签名与安装页</h3>
+          <p data-i="f4.d">APK / AAB / IPA 证书详情；AAB 从原始 bundle 读签名。公开安装落地页带二维码。</p>
+        </article>
+        <article class="card">
+          <h3 data-i="f5.t">对象存储</h3>
+          <p data-i="f5.d">可选 S3 / MinIO / RustFS 备份报告与产物，空数据库时可恢复。</p>
+        </article>
+        <article class="card">
+          <h3 data-i="f6.t">动态分析指南</h3>
+          <p data-i="f6.d">报告内嵌 Frida Server、抓包、模拟器与 AOSP 根镜像说明，方便接动态分析。</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="arch">
+      <h2 data-i="arch.title">怎么拼在一起</h2>
+      <div class="arch">
+        <article class="card">
+          <h3>mobsf/</h3>
+          <p data-i="arch.mobsf">上游 4.7.2 源码直接纳入仓库，普通 clone，无需 submodule。本地补丁：签名、AntiSPY、安装页、存储、进度。</p>
+        </article>
+        <article class="card">
+          <h3>docker-compose</h3>
+          <p data-i="arch.compose">构建镜像 <code>mobsf-scan/mobsf:local</code>。分析在容器内完成。</p>
+        </article>
+        <article class="card">
+          <h3>scripts/</h3>
+          <p data-i="arch.scripts"><code>mobsf_scan.py</code> 调 API；<code>extract_check.sh</code> 解压排查；<code>anti_spy_check.py</code> 仅 APK。</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="start">
+      <h2 data-i="start.title">快速开始</h2>
+      <pre><code>git clone https://github.com/chunhui2001/mobsf-scan.git
+cd mobsf-scan
+make init          # .env + random API key
+make build         # first build ~10–20 min
+make up            # http://127.0.0.1:$MOBSF_PORT
+make scan FILE=~/Downloads/app-release.apk
+make check FILE=~/Downloads/app-release.ipa</code></pre>
+    </section>
+
+    <section id="roadmap">
+      <h2 data-i="road.title">路线 · 按提交历史</h2>
+      <p class="lede" data-i="road.lede">38 次提交，2026-12-12 到 12-27。已落地的标完成；本页与 v1.0.0 是当前发布；后面几条明确还没做。</p>
+
+      <div class="timeline">
+        <article class="item done">
+          <div class="meta">
+            <span class="tag tag-done" data-i="tag.done">完成</span>
+            <span class="when">2026-12-12</span>
+            <span class="hash">74091ad</span>
+          </div>
+          <h3 data-i="m1.t">脚手架</h3>
+          <p data-i="m1.d">Makefile、Compose、CLI 扫描、解压检查，本地安全扫描工作流成型。</p>
+        </article>
+
+        <article class="item done">
+          <div class="meta">
+            <span class="tag tag-done" data-i="tag.done">完成</span>
+            <span class="when">2026-12-12</span>
+            <span class="hash">84574c4 · 7a548d5</span>
+          </div>
+          <h3 data-i="m2.t">本地 MobSF</h3>
+          <p data-i="m2.d">源码纳入仓库。发布门禁改为提示：扫描成功即 exit 0。</p>
+        </article>
+
+        <article class="item done">
+          <div class="meta">
+            <span class="tag tag-done" data-i="tag.done">完成</span>
+            <span class="when">2026-12-12 — 13</span>
+          </div>
+          <h3 data-i="m3.t">安装落地页与包列表</h3>
+          <p data-i="m3.d">公开安装页与二维码、包摘要与 Expo 元数据、AAB arm64 转换修复。</p>
+        </article>
+
+        <article class="item done">
+          <div class="meta">
+            <span class="tag tag-done" data-i="tag.done">完成</span>
+            <span class="when">2026-12-15 — 16</span>
+          </div>
+          <h3 data-i="m4.t">存储与构建缓存</h3>
+          <p data-i="m4.d">JDK/JADX 跨重建缓存；S3/MinIO/RustFS；空库恢复报告。</p>
+        </article>
+
+        <article class="item done">
+          <div class="meta">
+            <span class="tag tag-done" data-i="tag.done">完成</span>
+            <span class="when">2026-12-17 — 18</span>
+          </div>
+          <h3 data-i="m5.t">扫描体验与签名</h3>
+          <p data-i="m5.d">进度与体积估时；Signing 页；AAB 从原始 bundle 读签名。</p>
+        </article>
+
+        <article class="item done">
+          <div class="meta">
+            <span class="tag tag-done" data-i="tag.done">完成</span>
+            <span class="when">2026-12-22</span>
+            <span class="hash">9503b4a</span>
+          </div>
+          <h3 data-i="m6.t">AntiSPY</h3>
+          <p data-i="m6.d">APK 防抓包体检、报告 Tab 与工具指南。</p>
+        </article>
+
+        <article class="item done">
+          <div class="meta">
+            <span class="tag tag-done" data-i="tag.done">完成</span>
+            <span class="when">2026-12-23 — 27</span>
+          </div>
+          <h3 data-i="m7.t">动态分析指南</h3>
+          <p data-i="m7.d">Frida Server、移动端抓包、模拟器命令、AOSP 根镜像（Ubuntu 编译 → macOS AVD）。</p>
+        </article>
+
+        <article class="item current">
+          <div class="meta">
+            <span class="tag tag-now" data-i="tag.now">当前 · 1.0.0</span>
+            <span class="when">2026-12-27</span>
+          </div>
+          <h3 data-i="m8.t">开源发布</h3>
+          <p data-i="m8.d">GPL-3.0、中英 README、CHANGELOG、本落地页、GitHub Pages、首个 GitHub Release。</p>
+        </article>
+
+        <article class="item">
+          <div class="meta">
+            <span class="tag tag-todo" data-i="tag.todo">后续</span>
+            <span class="when" data-i="m9.when">未开始</span>
+          </div>
+          <h3 data-i="m9.t">1.1 方向</h3>
+          <ul>
+            <li data-i="n1">Compose 可移植：去掉写死的 br0 / 172.16.197.231</li>
+            <li data-i="n2">CLI --fail，让门禁能挡 CI</li>
+            <li data-i="n3">根目录 CI：scripts lint 与冒烟</li>
+            <li data-i="n4">AntiSPY 覆盖 AAB / IPA</li>
+            <li data-i="n5">公开安装下载鉴权</li>
+            <li data-i="n6">与上游 MobSF 的同步手册</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <div data-i="foot.license">GNU GPL v3。分析引擎是 MobSF 4.7.2，本仓库含本地补丁。</div>
+      <div>
+        <a href="https://github.com/chunhui2001/mobsf-scan">GitHub</a>
+        ·
+        <a href="https://github.com/MobSF/Mobile-Security-Framework-MobSF">MobSF</a>
+        ·
+        <a href="https://github.com/chunhui2001/mobsf-scan/blob/main/LICENSE">License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const I18N = {
+      zh: {
+        "nav.features": "特性",
+        "nav.roadmap": "路线",
+        "hero.kicker": "v1.0.0 · 2026-12-27",
+        "hero.title": "本地源码构建的 MobSF，扫描 APK / AAB / IPA",
+        "hero.lede": "把 Mobile Security Framework 放进本仓库，用 Makefile 构建镜像、REST 出报告。额外提供解压密钥检查、签名页、安装二维码和 APK 防抓包体检。",
+        "cta.github": "查看源码",
+        "cta.handbook": "用户手册",
+        "features.title": "已经能做什么",
+        "f1.t": "CLI 扫描与报告",
+        "f1.d": "上传到本地 MobSF REST API，写出 JSON、PDF、评分卡。成功扫描 exit 0；High 数量与评分只打印，不挡退出码。",
+        "f2.t": "解压检查",
+        "f2.d": "Bundle、Source Map、密钥文件、关键字 grep，可选 Gitleaks。不依赖 MobSF 也能跑。",
+        "f3.t": "AntiSPY（APK）",
+        "f3.d": "防抓包体检：明文流量、证书固定、调试开关、加固 SDK，结果写入报告 Tab。",
+        "f4.t": "签名与安装页",
+        "f4.d": "APK / AAB / IPA 证书详情；AAB 从原始 bundle 读签名。公开安装落地页带二维码。",
+        "f5.t": "对象存储",
+        "f5.d": "可选 S3 / MinIO / RustFS 备份报告与产物，空数据库时可恢复。",
+        "f6.t": "动态分析指南",
+        "f6.d": "报告内嵌 Frida Server、抓包、模拟器与 AOSP 根镜像说明，方便接动态分析。",
+        "arch.title": "怎么拼在一起",
+        "arch.mobsf": "上游 4.7.2 源码直接纳入仓库，普通 clone，无需 submodule。本地补丁：签名、AntiSPY、安装页、存储、进度。",
+        "arch.compose": "构建镜像 mobsf-scan/mobsf:local。分析在容器内完成。",
+        "arch.scripts": "mobsf_scan.py 调 API；extract_check.sh 解压排查；anti_spy_check.py 仅 APK。",
+        "start.title": "快速开始",
+        "road.title": "路线 · 按提交历史",
+        "road.lede": "38 次提交，2026-12-12 到 12-27。已落地的标完成；本页与 v1.0.0 是当前发布；后面几条明确还没做。",
+        "tag.done": "完成",
+        "tag.now": "当前 · 1.0.0",
+        "tag.todo": "后续",
+        "m1.t": "脚手架",
+        "m1.d": "Makefile、Compose、CLI 扫描、解压检查，本地安全扫描工作流成型。",
+        "m2.t": "本地 MobSF",
+        "m2.d": "源码纳入仓库。发布门禁改为提示：扫描成功即 exit 0。",
+        "m3.t": "安装落地页与包列表",
+        "m3.d": "公开安装页与二维码、包摘要与 Expo 元数据、AAB arm64 转换修复。",
+        "m4.t": "存储与构建缓存",
+        "m4.d": "JDK/JADX 跨重建缓存；S3/MinIO/RustFS；空库恢复报告。",
+        "m5.t": "扫描体验与签名",
+        "m5.d": "进度与体积估时；Signing 页；AAB 从原始 bundle 读签名。",
+        "m6.t": "AntiSPY",
+        "m6.d": "APK 防抓包体检、报告 Tab 与工具指南。",
+        "m7.t": "动态分析指南",
+        "m7.d": "Frida Server、移动端抓包、模拟器命令、AOSP 根镜像（Ubuntu 编译 → macOS AVD）。",
+        "m8.t": "开源发布",
+        "m8.d": "GPL-3.0、中英 README、CHANGELOG、本落地页、GitHub Pages、首个 GitHub Release。",
+        "m9.when": "未开始",
+        "m9.t": "1.1 方向",
+        "n1": "Compose 可移植：去掉写死的 br0 / 172.16.197.231",
+        "n2": "CLI --fail，让门禁能挡 CI",
+        "n3": "根目录 CI：scripts lint 与冒烟",
+        "n4": "AntiSPY 覆盖 AAB / IPA",
+        "n5": "公开安装下载鉴权",
+        "n6": "与上游 MobSF 的同步手册",
+        "foot.license": "GNU GPL v3。分析引擎是 MobSF 4.7.2，本仓库含本地补丁。"
+      },
+      en: {
+        "nav.features": "Features",
+        "nav.roadmap": "Roadmap",
+        "hero.kicker": "v1.0.0 · 2026-12-27",
+        "hero.title": "Source-built MobSF for APK / AAB / IPA",
+        "hero.lede": "Vendor Mobile Security Framework in-tree, build the image with Make, pull reports over REST. Extra: extract/secrets check, signing tab, install QR, and APK anti-capture (AntiSPY).",
+        "cta.github": "View source",
+        "cta.handbook": "Handbook",
+        "features.title": "What ships in 1.0",
+        "f1.t": "CLI scan and reports",
+        "f1.d": "Upload to a local MobSF REST API. Write JSON, PDF, and a scorecard. A successful scan exits 0; High count and score are advisory.",
+        "f2.t": "Extract check",
+        "f2.d": "Bundles, source maps, keystores, keyword grep, optional Gitleaks. Runs without MobSF.",
+        "f3.t": "AntiSPY (APK)",
+        "f3.d": "Anti-capture checkup: cleartext, pinning, debuggable, packer SDKs. Results land in a report tab.",
+        "f4.t": "Signing and install",
+        "f4.d": "APK / AAB / IPA certificates; AAB signatures from the original bundle. Public install page with QR codes.",
+        "f5.t": "Object storage",
+        "f5.d": "Optional S3 / MinIO / RustFS backup of reports and artifacts, plus empty-DB restore.",
+        "f6.t": "Dynamic-analysis guides",
+        "f6.d": "In-report Frida Server, packet capture, emulator, and AOSP rooted-image notes.",
+        "arch.title": "How it fits",
+        "arch.mobsf": "Upstream 4.7.2 sources live in the repo — clone, no submodule. Local patches: signing, AntiSPY, install, storage, progress.",
+        "arch.compose": "Builds image mobsf-scan/mobsf:local. Analysis runs in the container.",
+        "arch.scripts": "mobsf_scan.py talks to the API; extract_check.sh unpacks; anti_spy_check.py is APK-only.",
+        "start.title": "Quick start",
+        "road.title": "Roadmap from git history",
+        "road.lede": "38 commits, 12–27 Dec 2026. Shipped work is marked done; this page and v1.0.0 are the current release; the last card is explicitly not started.",
+        "tag.done": "Done",
+        "tag.now": "Current · 1.0.0",
+        "tag.todo": "Later",
+        "m1.t": "Scaffold",
+        "m1.d": "Makefile, Compose, CLI scan, extract check — the local scan loop exists.",
+        "m2.t": "In-tree MobSF",
+        "m2.d": "Sources vendored. Publish gate becomes advisory: successful scans exit 0.",
+        "m3.t": "Install landing and package list",
+        "m3.d": "Public install QR, package digests and Expo metadata, arm64 AAB conversion fix.",
+        "m4.t": "Storage and build cache",
+        "m4.d": "JDK/JADX cache across rebuilds; S3/MinIO/RustFS; restore when the DB is empty.",
+        "m5.t": "Scan UX and signing",
+        "m5.d": "Elapsed time and size-based ETA; Signing tab; AAB signatures from the original bundle.",
+        "m6.t": "AntiSPY",
+        "m6.d": "APK anti-capture checkup, report tab, and tool guides.",
+        "m7.t": "Dynamic-analysis guides",
+        "m7.d": "Frida Server, mobile capture, emulator commands, AOSP rooted images (Ubuntu build → macOS AVD).",
+        "m8.t": "Open-source release",
+        "m8.d": "GPL-3.0, EN/ZH README, CHANGELOG, this site, GitHub Pages, first GitHub Release.",
+        "m9.when": "Not started",
+        "m9.t": "Toward 1.1",
+        "n1": "Portable Compose: drop the hardcoded br0 / 172.16.197.231",
+        "n2": "CLI --fail so the gate can fail CI",
+        "n3": "Root CI: lint scripts and a smoke test",
+        "n4": "AntiSPY for AAB / IPA",
+        "n5": "Auth for public install downloads",
+        "n6": "Playbook to sync with upstream MobSF",
+        "foot.license": "GNU GPL v3. Analysis engine is MobSF 4.7.2, with local patches in this repo."
+      }
+    };
+
+    const html = document.documentElement;
+    const btnZh = document.getElementById("btn-zh");
+    const btnEn = document.getElementById("btn-en");
+
+    function apply(lang) {
+      const table = I18N[lang];
+      document.querySelectorAll("[data-i]").forEach((el) => {
+        const key = el.getAttribute("data-i");
+        if (table[key]) el.textContent = table[key];
+      });
+      html.lang = lang === "en" ? "en" : "zh-CN";
+      btnZh.setAttribute("aria-pressed", lang === "zh" ? "true" : "false");
+      btnEn.setAttribute("aria-pressed", lang === "en" ? "true" : "false");
+      try { localStorage.setItem("mobsf-scan-lang", lang); } catch (e) {}
+    }
+
+    btnZh.addEventListener("click", () => apply("zh"));
+    btnEn.addEventListener("click", () => apply("en"));
+
+    let initial = "zh";
+    try {
+      const saved = localStorage.getItem("mobsf-scan-lang");
+      if (saved === "en" || saved === "zh") initial = saved;
+    } catch (e) {}
+    apply(initial);
+  </script>
+</body>
+</html>
