@@ -2426,7 +2426,7 @@ ls "$IMG/package.xml"</code></pre>
                   <tr>
                     <td><code>adb install</code> 成功但主屏没有图标</td>
                     <td>包已经装上（在应用列表里）。AOSP 桌面不会把新 App 自动钉到主屏。<code>adb install</code> 走 <code>pm</code>，Home settings 里 Add app icons to Home screen 对它经常无效。不是安装失败。</td>
-                    <td>从下往上滑打开应用列表，长按图标拖到桌面。本机示例：<code>wangyuedaojia.apk</code> 包名 <code>com.st.QSB</code>，显示名「往约」。或 <code>adb shell monkey -p com.st.QSB -c android.intent.category.LAUNCHER 1</code>。</td>
+                    <td>从下往上滑打开应用列表，长按图标拖到桌面。本机示例：<code>wangyuedaojia.apk</code> 包名 <code>com.st.QSB</code>。或 <code>adb shell monkey -p com.st.QSB -c android.intent.category.LAUNCHER 1</code>。</td>
                   </tr>
                   <tr>
                     <td>能点屏幕但没网</td>
@@ -2439,9 +2439,9 @@ ls "$IMG/package.xml"</code></pre>
                     <td>9.4.4 必需集含 <code>goldfish_battery</code>。过关：<code>ls /sys/class/power_supply</code> 非空。</td>
                   </tr>
                   <tr>
-                    <td>有定位但没有地图</td>
-                    <td>GNSS 不是 <code>gps.ko</code>，是 ranchu HAL：<code>vendor.gnss.ranchu</code> 在跑，硬件名 Android Studio Emulator GPS，<code>hw.gps=yes</code>。<code>last location=null</code> 只是还没注入。没有 <code>com.google.android.apps.maps</code> / Play 是 <code>aosp_userdebug</code>，不是 ramdisk 缺模块。腾讯地图不靠 GMS：瓦片能走 <code>wlan0</code>；蓝点要注入 GPS。假 <code>AndroidWifi</code> / 蜂窝 <code>OUT_OF_SERVICE</code>，腾讯 Wi-Fi/基站定位对不上，也不会显示你人在哪。</td>
-                    <td>不必往 9.4.4 加 ko。Extended Controls → Location，或 <code>adb emu geo fix 经度 纬度</code>（经度在前）。给 App 定位权限。要 Google 地图得换/补 GMS，和这台教学机不是一条路。</td>
+                    <td>有定位但没有地图 / 「定位中」一直转</td>
+                    <td>GNSS 不是 <code>gps.ko</code>，是 ranchu HAL：<code>vendor.gnss.ranchu</code> 在跑，<code>hw.gps=yes</code>。没有 Google 地图是 <code>aosp_userdebug</code>，不是 ramdisk 缺模块。腾讯瓦片走 <code>wlan0</code>；蓝点要坐标。本机 <code>geo fix</code> 可能进不了 guest。</td>
+                    <td>不必往 9.4.4 加 ko。步骤见 <a href="#frida-sec-emu-gps">9.4.9</a>。</td>
                   </tr>
                   <tr>
                     <td><code>Verified boot params were not found.</code> / Guest Angle / modem</td>
@@ -2470,12 +2470,61 @@ adb shell ls /sys/class/power_supply
 adb shell ip link | grep -E 'eth0|wlan'
 adb shell ping -c1 -W2 10.0.2.2          # qemu NAT 网关；8.8.8.8 ICMP 常被丢掉
 adb shell getprop init.svc.vendor.gnss.ranchu   # running
-adb emu geo fix 116.397 39.908           # 经度 纬度；没有 Google 地图是 tag
+adb emu geo fix 116.397 39.908           # 经度 纬度；本机可能进不了 guest，见 9.4.9
 adb shell getprop sys.boot_completed   # 1
 adb root; adb shell id                 # uid=0(root)</code></pre>
             <p class="text-muted small">
               本机实测：<code>modules.dep</code> 全路径后冷启动无需 <code>insmod</code> 就有桌面和触摸；再打 ranchu 网/电池/Wi-Fi 链后 <code>-show-kernel</code> 能看到 <code>Loaded kernel module ... virtio_net.ko</code> / <code>goldfish_battery.ko</code> / <code>mac80211_hwsim.ko</code>。
               不要把 init 和 vendor ramdisk 合成一段 mkbootfs。不要为黑屏手补 <code>AvdId</code>。不要把 GKM 57 个 ko 全进 <code>modules.load</code>。
+            </p>
+
+            <p id="frida-sec-emu-gps"><strong>9.4.9 自定义 AOSP AVD 怎样设置定位</strong></p>
+            <p>
+              有两条路，<strong>经纬度顺序相反</strong>。示例北京：
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 12rem;">入口</th><th>命令</th><th>顺序</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td>主机 qemu</td>
+                    <td><code>adb emu geo fix 116.397 39.908</code>，或 Extended Controls → Location</td>
+                    <td><strong>经度 纬度</strong></td>
+                  </tr>
+                  <tr>
+                    <td>客户机 mock</td>
+                    <td><code>cmd location providers set-test-provider-location gps --location 39.908,116.397</code></td>
+                    <td><strong>纬度,经度</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              本机 <code>hw.gps=yes</code>、<code>vendor.gnss.ranchu</code> 在跑，但没有 <code>vendor.qemu.vport.gnss</code>、没有 <code>/dev/gnss0</code>，GNSS <code>location reports=0</code>。
+              <code>geo fix</code> 和 Extended Controls 在主机上显示成功，<strong>App 仍然拿不到点</strong>。不改 ramdisk 时走下面的 mock。不必往 9.4.4 加 <code>gps.ko</code>。
+            </p>
+            <p>
+              在已经停在「定位中」的时候注入（<code>appops</code> 的 uid 用 <code>0</code>，和 <code>cmd location help</code> 一致）。点 Wait 没用。
+            </p>
+            <pre><code>adb root
+adb shell appops set 0 android:mock_location allow
+adb shell cmd location providers add-test-provider gps --requiresSatellite --supportsAltitude
+adb shell cmd location providers set-test-provider-enabled gps true
+# 腾讯定位 SDK 每次只听 GPS 约 3 秒，要在这个窗口内反复注入；过期 last location 不够
+adb shell cmd location providers set-test-provider-location gps --location 39.908,116.397 --accuracy 5</code></pre>
+            <p>
+              过关：<code>dumpsys location</code> 里 <code>last location=Location[gps 39.908000,116.397000 ... mock]</code>。
+              停在「定位中」时注入；点「重新定位」后再打一轮。腾讯 SDK 可能丢掉 <code>isFromMockProvider()==true</code> 的点，系统已把坐标交给 App 仍会「定位失败」。
+              腾讯有网（<code>wlan0</code> 已通）且接受该点时，「定位中」应收成北京市。
+            </p>
+            <p>
+              腾讯地图不靠 GMS：瓦片走 <code>wlan0</code>；蓝点要坐标。假 <code>AndroidWifi</code> / 蜂窝 <code>OUT_OF_SERVICE</code>，Wi-Fi/基站定位对不上。
+              选地址页（<code>SelectServiceAddressActivity</code>）会在主线程调 <code>TencentLocationManager.requestSingleFreshLocation</code>，没有坐标就 ANR。
+              强停再开：<code>adb shell am force-stop com.st.QSB</code>。给定位权限。
+              腾讯定位 SDK 不需要 GMS。
+              <strong>GMS</strong> 是 Google Mobile Services（Play 服务）。Google 地图要靠它登录、下瓦片、用 Google 定位。
+              本 AVD 是 <code>aosp_userdebug</code>：没有 Play 商店，也没有 <code>com.google.android.gms</code>，所以装不上、也跑不了 Google 地图。和 ramdisk、GPS 模块无关，是镜像 tag 的设计。
+              「换」是另开带 Play 的 AVD（<code>google_apis</code> / <code>google_apis_playstore</code>）；「补」是在现有 AOSP 里塞 OpenGApps / microG。自定义 userdebug 上很折腾，不是这台 Pixel_10a_ROOT 要做的。
             </p>
             <div class="alert alert-secondary mb-0" role="note">
               <strong>收尾：</strong>实验结束停止 Hook 和 frida-server，断开 Wi-Fi 代理，并从测试设备移除测试 CA。
