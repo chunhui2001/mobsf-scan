@@ -110,6 +110,42 @@ make check FILE=~/Downloads/app-release.ipa</code></pre>
       <h2 data-i="road.title">路线 · 按提交历史</h2>
       <p class="lede" data-i="road.lede">38 次提交，2026-12-12 到 12-27。已落地的标完成；本页与 v1.0.0 是当前发布；后面几条明确还没做。</p>
 
+      <div class="gantt-wrap">
+        <div class="gantt-legend">
+          <span><i class="sw-done"></i><span data-i="tag.done">完成</span></span>
+          <span><i class="sw-now"></i><span data-i="tag.now">当前 · 1.0.0</span></span>
+          <span><i class="sw-todo"></i><span data-i="tag.todo">后续</span></span>
+        </div>
+        <div class="gantt" role="img" aria-labelledby="gantt-aria">
+          <span id="gantt-aria" class="sr-only" data-i="gantt.aria">路线甘特图：2026-12-12 至 2027-01-31，已完成项、1.0 发布与 1.1 规划。</span>
+          <div></div>
+          <div class="gantt-ticks">
+            <span style="left:0%">12-12</span>
+            <span style="left:12%">12-18</span>
+            <span style="left:30%">12-27</span>
+            <span style="left:100%">1-31</span>
+          </div>
+          <div class="gantt-label" data-i="m1.t">脚手架</div>
+          <div class="gantt-track"><div class="gantt-bar done" style="--s:0%;--w:4%" title="2026-12-12"></div></div>
+          <div class="gantt-label" data-i="m2.t">本地 MobSF</div>
+          <div class="gantt-track"><div class="gantt-bar done" style="--s:0%;--w:4%" title="2026-12-12"></div></div>
+          <div class="gantt-label" data-i="m3.t">安装落地页与包列表</div>
+          <div class="gantt-track"><div class="gantt-bar done" style="--s:0%;--w:4%" title="2026-12-12 — 13"></div></div>
+          <div class="gantt-label" data-i="m4.t">存储与构建缓存</div>
+          <div class="gantt-track"><div class="gantt-bar done" style="--s:6%;--w:4%" title="2026-12-15 — 16"></div></div>
+          <div class="gantt-label" data-i="m5.t">扫描体验与签名</div>
+          <div class="gantt-track"><div class="gantt-bar done" style="--s:10%;--w:4%" title="2026-12-17 — 18"></div></div>
+          <div class="gantt-label" data-i="m6.t">AntiSPY</div>
+          <div class="gantt-track"><div class="gantt-bar done" style="--s:20%;--w:4%" title="2026-12-22"></div></div>
+          <div class="gantt-label" data-i="m7.t">动态分析指南</div>
+          <div class="gantt-track"><div class="gantt-bar done" style="--s:22%;--w:10%" title="2026-12-23 — 27"></div></div>
+          <div class="gantt-label" data-i="m8.t">开源发布</div>
+          <div class="gantt-track"><div class="gantt-bar current" style="--s:30%;--w:4%" title="2026-12-27 · v1.0.0"></div></div>
+          <div class="gantt-label" data-i="m9.t">1.1 方向</div>
+          <div class="gantt-track"><div class="gantt-bar todo" style="--s:32%;--w:68%" title="2026-12-28 →"></div></div>
+        </div>
+      </div>
+
       <div class="timeline">
         <article class="item done">
           <div class="meta">
@@ -248,6 +284,7 @@ make check FILE=~/Downloads/app-release.ipa</code></pre>
         "start.title": "快速开始",
         "road.title": "路线 · 按提交历史",
         "road.lede": "38 次提交，2026-12-12 到 12-27。已落地的标完成；本页与 v1.0.0 是当前发布；后面几条明确还没做。",
+        "gantt.aria": "路线甘特图：2026-12-12 至 2027-01-31，已完成项、1.0 发布与 1.1 规划。",
         "tag.done": "完成",
         "tag.now": "当前 · 1.0.0",
         "tag.todo": "后续",
@@ -305,6 +342,7 @@ make check FILE=~/Downloads/app-release.ipa</code></pre>
         "start.title": "Quick start",
         "road.title": "Roadmap from git history",
         "road.lede": "38 commits, 12–27 Dec 2026. Shipped work is marked done; this page and v1.0.0 are the current release; the last card is explicitly not started.",
+        "gantt.aria": "Roadmap Gantt: 12 Dec 2026 to 31 Jan 2027, with completed work, the 1.0 release, and 1.1 plans.",
         "tag.done": "Done",
         "tag.now": "Current · 1.0.0",
         "tag.todo": "Later",
