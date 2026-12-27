@@ -1397,6 +1397,8 @@ $ make -j$(nproc)
 # Android 13+：soong-only 编完没有 *-qemu.img，那是正常的。不要 make sdk_repo。不要 rm -rf out。
 # linux-arm64 主机会强制 SOONG_ONLY=true，--no-soong-only / emu_img_zip 无效。
 # 产物目录是 emu64a（不要 generic_arm64 / vsoc_arm64）。
+# pack_avd.sh 是 emu_img_zip 的手工代替。黑屏/点不动/没网/电池 0 都是它打包 ramdisk 的问题，不是 ROM 阉割、也不是 -gpu。
+# 两件事必须对：① first-stage /init + vendor ramdisk 两段 lz4 cat；② ranchu 必需 .ko 进 modules.load，dep 写 /lib/modules/foo.ko:。见 9.4.8。
 # 把下面存成 ~/aosp/pack_avd.sh 后执行。OUT 必须用绝对路径，否则 cd emulator 后 zip 会失败。
 $ cat &gt; ~/aosp/pack_avd.sh &lt;&lt;'EOF'
 #!/bin/bash
@@ -1420,9 +1422,70 @@ log "system-qemu.img (from vbmeta+super)"
 python3 device/generic/goldfish/build/tools/mk_combined_img.py -i "$OUT/system-qemu-config.txt" -o "$OUT/system-qemu.img"
 ls -lh "$OUT/system-qemu.img"
 
-log "ramdisk-qemu.img from vendor_ramdisk.img (no ramdisk.img in soong-only out)"
-cp -f "$OUT/vendor_ramdisk.img" "$OUT/ramdisk-qemu.img"
-ls -lh "$OUT/ramdisk-qemu.img"
+log "ramdisk-qemu.img = first-stage init + vendor_ramdisk + ranchu modules"
+# soong-only 不生成 ramdisk.img。只拷 vendor_ramdisk 会没有 /init，内核 panic：Unable to mount root fs。
+HOSTBIN="$PWD/out/host/linux-arm64/bin"
+INIT="$PWD/out/soong/.intermediates/system/core/init/init_first_stage/android_ramdisk_arm64_armv8-a/init"
+NODES="$PWD/system/core/rootdir/ramdisk_node_list"
+GKM=$(ls -d "$PWD/prebuilts/qemu-kernel/arm64/"*/goldfish_modules | tail -1)
+DLKM=$(ls -d "$PWD/out/soong/.intermediates/build/soong/fsgen/"*_generated_system_dlkm_image/android_common/system_dlkm/lib/modules | tail -1)
+[[ -x "$INIT" &amp;&amp; -d "$GKM" &amp;&amp; -d "$DLKM" ]] || { log "missing init_first_stage, goldfish_modules, or system_dlkm"; exit 1; }
+RD="$OUT/ramdisk_staging"
+rm -rf "$RD"
+mkdir -p "$RD"
+for d in debug_ramdisk dev metadata mnt proc second_stage_resources sys; do
+  mkdir -p "$RD/$d" "$RD/first_stage_ramdisk/$d"
+done
+cp -f "$INIT" "$RD/init"
+chmod 0755 "$RD/init"
+"$HOSTBIN/mkbootfs" -n "$NODES" -d "$OUT/system" "$RD" | "$HOSTBIN/lz4" -l -12 --favor-decSpeed &gt; "$OUT/ramdisk.img"
+VR="$OUT/vendor_ramdisk_fix"
+rm -rf "$VR"
+mkdir -p "$VR"
+"$HOSTBIN/lz4" -d -c "$OUT/vendor_ramdisk.img" | (cd "$VR" &amp;&amp; cpio -id --quiet)
+mkdir -p "$VR/lib/modules"
+# ranchu 必需集。不要把 goldfish_modules 里 57 个 ko 全进 modules.load
+#（mt76 / psmouse / vexpress / pl111 / virtio-gpu 会踩 LoadWithAliases panic，还会和 goldfish GLES 抢）。
+# rfkill / libarc4 在 system_dlkm，Wi-Fi 链依赖它们，必须一并拷进 ramdisk。
+for m in goldfish_sync goldfish_pipe goldfish_address_space goldfish_battery \
+         virtio_input virtio_snd virtio_net net_failover failover \
+         virt_wifi cfg80211 mac80211 mac80211_hwsim; do
+  cp -f "$GKM/$m.ko" "$VR/lib/modules/"
+done
+for m in rfkill libarc4; do
+  cp -f "$DLKM/$m.ko" "$VR/lib/modules/"
+done
+LOAD="$VR/lib/modules/modules.load"
+DEP="$VR/lib/modules/modules.dep"
+touch "$LOAD" "$DEP"
+# 必须写成 /lib/modules/foo.ko:，和 virtio 一样。只写 goldfish_sync.ko: 时 first-stage
+# LoadWithAliases 失败 → Failed to load kernel modules → 关模拟器再开又 panic 黑屏。
+# 也不要把 init 和 vendor 合成一段 mkbootfs，那样同样 panic。
+grep -q '/lib/modules/goldfish_sync.ko:' "$DEP" || cat &gt;&gt; "$DEP" &lt;&lt;'DEP'
+/lib/modules/goldfish_sync.ko:
+/lib/modules/goldfish_pipe.ko: /lib/modules/goldfish_sync.ko
+/lib/modules/goldfish_address_space.ko:
+/lib/modules/goldfish_battery.ko:
+/lib/modules/virtio_input.ko:
+/lib/modules/virtio_snd.ko:
+/lib/modules/failover.ko:
+/lib/modules/net_failover.ko: /lib/modules/failover.ko
+/lib/modules/virtio_net.ko: /lib/modules/net_failover.ko
+/lib/modules/rfkill.ko:
+/lib/modules/cfg80211.ko: /lib/modules/rfkill.ko
+/lib/modules/libarc4.ko:
+/lib/modules/mac80211.ko: /lib/modules/cfg80211.ko /lib/modules/libarc4.ko
+/lib/modules/virt_wifi.ko: /lib/modules/cfg80211.ko
+/lib/modules/mac80211_hwsim.ko: /lib/modules/mac80211.ko /lib/modules/cfg80211.ko
+DEP
+for m in goldfish_sync.ko goldfish_pipe.ko goldfish_address_space.ko goldfish_battery.ko \
+         virtio_input.ko virtio_snd.ko failover.ko net_failover.ko virtio_net.ko \
+         rfkill.ko cfg80211.ko libarc4.ko mac80211.ko virt_wifi.ko mac80211_hwsim.ko; do
+  grep -qxF "$m" "$LOAD" || echo "$m" &gt;&gt; "$LOAD"
+done
+"$HOSTBIN/mkbootfs" "$VR" | "$HOSTBIN/lz4" -l -12 --favor-decSpeed &gt; "$OUT/vendor_ramdisk.img"
+cat "$OUT/ramdisk.img" "$OUT/vendor_ramdisk.img" &gt; "$OUT/ramdisk-qemu.img"
+ls -lh "$OUT/ramdisk.img" "$OUT/ramdisk-qemu.img"
 
 prop() { grep -E "^$1=" "$OUT/system/build.prop" | tail -1 | cut -d= -f2- | tr -d '\r'; }
 API=$(prop ro.system.build.version.sdk)
@@ -1506,22 +1569,25 @@ $ unzip -p ~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.kee
 > SystemImage.TagDisplay=AOSP userdebug
 
 # --- 以下在 macOS ---
-# 只拉这个 zip（约 3.3G），不要 scp 整个 sdk-repo/
-$ scp -v -P 2224 user@&lt;Ubuntu虚拟机IP&gt;:~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip ~/Desktop/sdk-repo-linux-system-images-eng.keesh.zip
+# 只拉这个 zip（约 3.3G），不要 scp 整个 sdk-repo/。scp 用大写 -P 指定端口（ssh 才是小写 -p）。
+# 本机 VirtualBox 端口转发示例：127.0.0.1:2224。用户名不要写两次（keesh@keesh@host 会反复要密码）。
+$ ZIP=~/Desktop/sdk-repo-linux-system-images-eng.keesh.zip
+$ scp -P 2224 keesh@127.0.0.1:~/aosp/out/target/product/emu64a/sdk-repo-linux-system-images-eng.keesh.zip "$ZIP"
 
-# 解压进本机 SDK。android-XX 和 ABI 以 zip 内 source.properties 为准，不要写死 37 / arm64-v8a。
-$ eval "$(unzip -p ~/aosp-sysimg.zip '*/source.properties' | awk -F= '/^AndroidVersion.ApiLevel=/{printf "API=%s\n",$2} /^SystemImage.Abi=/{printf "ABI=%s\n",$2}')"
+# 解压进本机 SDK。后面一律用 "$ZIP"，不要混用 ~/aosp-sysimg.zip。
+# android-XX 和 ABI 以 zip 内 source.properties 为准，不要写死 37 / arm64-v8a。
+# eval 后 echo 必须看到 API=数字 ABI=xxx；都空说明 zip 里没有 source.properties（拿错文件）。
+$ eval "$(unzip -p "$ZIP" '*/source.properties' | awk -F= '/^AndroidVersion.ApiLevel=/{printf "API=%s\n",$2} /^SystemImage.Abi=/{printf "ABI=%s\n",$2}')"
 $ echo "API=$API ABI=$ABI"
 
 $ mkdir -p "$ANDROID_HOME/system-images/android-$API/aosp_userdebug"
-$ unzip -o ~/aosp-sysimg.zip -d "$ANDROID_HOME/system-images/android-$API/aosp_userdebug"
+$ unzip -o "$ZIP" -d "$ANDROID_HOME/system-images/android-$API/aosp_userdebug"
 
-# 确认解压后的目录，以及 sdkmanager 是否认到这份镜像（不是建 AVD）
+# 确认解压结果：这两个文件在就算装上了。cmdline-tools 24+ 的 sdkmanager 已改成 android sdk，
+# --list_installed 只列 Google 仓库里的包，自定义 aosp_userdebug grep 不到是正常的，不要当失败。
 $ ls "$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI/system.img"
-$ sdkmanager --list_installed | grep aosp_userdebug
-# 期望：system-images;android-$API;aosp_userdebug;$ABI
-# 没有 aosp_userdebug：zip 里可能没有 package.xml，按 9.4.7 补后再查
-# 下面 -k 用 system-images;android-$API;aosp_userdebug;$ABI（四段含义见 9.4.7）
+$ ls "$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI/package.xml"
+# 没有 package.xml：按 9.4.7 补。真正过关是下面的 avdmanager -k（见 9.4.7）。
 
 # -n AVD 名；-k 系统镜像（userdebug）；-d 只是外壳/屏幕档，不是 Pixel 真机
 # -n 只能字母数字和 . _ -，不要空格或中文。-n "Pixel 10a ROOT" 会报
@@ -1540,14 +1606,15 @@ $ avdmanager create avd -n Pixel_10a_ROOT -k "system-images;android-$API;aosp_us
 # 没有这一行：创建可能失败；或 ANDROID_AVD_HOME / ANDROID_SDK_HOME 指向了别的目录。
 $ emulator -list-avds
 
-# Studio 显示名可以有空格；avdmanager 没有 --displayname
-# 编辑 ~/.android/avd/Pixel_10a_ROOT.avd/config.ini，写入或改成：
-# AvdId=Pixel_10a_ROOT
+# CLI ID 就是目录名 Pixel_10a_ROOT.avd（旁边还有 ~/.android/avd/Pixel_10a_ROOT.ini）。
+# 新版 avdmanager 不写 AvdId=；config.ini 里可能是 avd.id=&lt;build&gt; / avd.name=&lt;build&gt;，这是正常的，不要手补 AvdId。
+# Studio 显示名可以有空格；avdmanager 没有 --displayname。只要空格显示名，加一行：
 # avd.ini.displayname=Pixel 10a ROOT
-# 不要改 AvdId，也不要把 .avd 目录改名。Studio 铅笔改名有时会连 ID 一起改，CLI 不要走那条。
+# 不要把 .avd 目录改名。Studio 铅笔改名有时会连 ID 一起改，CLI 不要走那条。
 
 # 启动上面这份 AVD（等同 Device Manager 点播放）；这里仍用 -n，不是 displayname
 $ emulator -avd Pixel_10a_ROOT
+# 窗口起来后黑屏：见 9.4.8（窗口起来 ≠ 开机）。
 
 # 等到 adb 看见模拟器（不等于系统已完全开机）
 adb wait-for-device
@@ -1620,7 +1687,8 @@ $ adb pull "/data/app/~~XXX==/org.telegram.messenger-YYY==/base.apk" ~/Desktop/
               列表随 SDK 增减，以本机 <code>avdmanager list device | grep -i pixel</code> 为准。
               带空格的设备 ID（如 <code>Nexus 5</code>）要加引号：<code>-d "Nexus 5"</code>。
               <code>-n</code> 不能含空格：<code>-n "Pixel 10a ROOT"</code> 会报 invalid characters，用 <code>Pixel_10a_ROOT</code>。
-              Studio 里要空格显示名，改 <code>~/.android/avd/Pixel_10a_ROOT.avd/config.ini</code> 的 <code>avd.ini.displayname</code>；<code>emulator -avd</code> 仍用无空格 ID。
+              Studio 里要空格显示名，在 <code>~/.android/avd/Pixel_10a_ROOT.avd/config.ini</code> 加 <code>avd.ini.displayname=Pixel 10a ROOT</code>。
+              新版没有 <code>AvdId=</code> 字段，不必补；<code>emulator -avd</code> 仍用目录名 <code>Pixel_10a_ROOT</code>。
             </p>
             <div class="table-responsive mb-3">
               <table class="table table-sm table-bordered frida-table mb-0">
@@ -2204,7 +2272,7 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
             <p><strong>9.4.6 导入 macOS Android Studio</strong></p>
             <ol>
               <li>从虚拟机只复制上一节的 <code>*system-images*.zip</code> 到 macOS，不要复制整个 <code>sdk-repo/</code>。</li>
-              <li>解压到 <code>$ANDROID_HOME/system-images/android-XX/aosp_userdebug/</code>，使其中有 <code>$ABI/system.img</code>。API 和 ABI 以 zip 内 <code>source.properties</code> 为准。ABI 目录没有 <code>package.xml</code> 时按 <a href="#frida-sec-package-xml">9.4.7</a> 补。字段含义与为何 <code>sdkmanager --list</code> 看不到，见 <a href="#frida-sec-sysimg-pkg">9.4.7</a>。</li>
+              <li>解压到 <code>$ANDROID_HOME/system-images/android-XX/aosp_userdebug/</code>，使其中有 <code>$ABI/system.img</code>。API 和 ABI 以 zip 内 <code>source.properties</code> 为准。确认用 <code>ls</code> 那两个文件，不要用 <code>sdkmanager --list_installed | grep aosp_userdebug</code>（新 CLI 不列自定义 tag，见 <a href="#frida-sec-sysimg-pkg">9.4.7</a>）。ABI 目录没有 <code>package.xml</code> 时按 <a href="#frida-sec-package-xml">9.4.7</a> 补。</li>
               <li>用 <code>avdmanager create avd -k "system-images;android-$API;aosp_userdebug;$ABI"</code> 创建 AVD（见 9.4.4 命令块）。不要走 SDK Update Sites，除非是 Android 12 及更早且真有 <code>repo-sys-img.xml</code>。命名约定见 <a href="#frida-sec-sysimg-pkg">9.4.7</a>。</li>
             </ol>
             <p class="text-muted small">
@@ -2260,19 +2328,21 @@ lunch aosp_cf_arm64_auto trunk_staging userdebug</code></pre>
               <code>avdmanager</code> 常报 <code>Package path is not valid</code>。
             </p>
             <p>
-              <code>sdkmanager --list | grep "system-images"</code> 混了 Installed 和 Available；grep 到的多半是 Google 仓库里的包。
-              自定义 tag <strong>不会</strong>出现在 Available。
-              旧 zip 或没跑新 <code>pack_avd.sh</code> 时，解压后通常只有 <code>source.properties</code>，没有 <code>package.xml</code>，不少版本的 <code>--list</code> 就不进 Installed。
-              应查：
+              cmdline-tools 24+ 的 <code>sdkmanager</code> 会提示 deprecated，实际跑的是 <code>android sdk list</code>。
+              它只列 Google 仓库里的包（<code>google_apis</code>、<code>android-37.0</code> 这类），自定义 <code>aosp_userdebug</code>
+              <strong>不会</strong>出现在 <code>--list_installed</code> 里，有 <code>package.xml</code> 也一样。不要用 grep 当安装失败。
+              应查磁盘上的文件，真正过关是 <code>avdmanager -k</code>：
             </p>
-            <pre><code>sdkmanager --list_installed | grep aosp_userdebug
-ls "$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI/system.img"</code></pre>
+            <pre><code>ls "$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI/system.img"
+ls "$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI/package.xml"
+avdmanager create avd -n Pixel_10a_ROOT -k "system-images;android-$API;aosp_userdebug;$ABI" -d pixel_10a --force
+emulator -list-avds</code></pre>
             <p>
-              <code>avdmanager create avd -k "system-images;android-$API;aosp_userdebug;$ABI"</code> 认的是目录 + 元数据，不依赖它出现在 <code>--list</code> 的 Available 里。
-              要让 <code>--list_installed</code> / Studio 认出来，在 ABI 目录补 <code>package.xml</code>（不要抄官方镜像里带 Google license 的那份）。
-              9.4.4 的 <code>pack_avd.sh</code> 已把同样内容打进 zip；旧 zip 没有时在 macOS 上补（<code>API</code> / <code>ABI</code> 与 9.4.4 从 zip 读的相同）：
+              <code>avdmanager -k</code> 认的是目录 + <code>package.xml</code>，不依赖 <code>sdkmanager --list_installed</code>。
+              9.4.4 的 <code>pack_avd.sh</code> 已把 <code>package.xml</code> 打进 zip；旧 zip 没有时在 macOS 上补（<code>ZIP</code> / <code>API</code> / <code>ABI</code> 与 9.4.4 相同）：
             </p>
-            <pre id="frida-sec-package-xml"><code>eval "$(unzip -p ~/aosp-sysimg.zip '*/source.properties' | awk -F= '/^AndroidVersion.ApiLevel=/{printf "API=%s\n",$2} /^SystemImage.Abi=/{printf "ABI=%s\n",$2}')"
+            <pre id="frida-sec-package-xml"><code>ZIP=${ZIP:-~/Desktop/sdk-repo-linux-system-images-eng.keesh.zip}
+eval "$(unzip -p "$ZIP" '*/source.properties' | awk -F= '/^AndroidVersion.ApiLevel=/{printf "API=%s\n",$2} /^SystemImage.Abi=/{printf "ABI=%s\n",$2}')"
 IMG="$ANDROID_HOME/system-images/android-$API/aosp_userdebug/$ABI"
 cat &gt; "$IMG/package.xml" &lt;&lt;EOF
 &lt;?xml version="1.0" encoding="UTF-8" standalone="yes"?&gt;
@@ -2293,10 +2363,119 @@ cat &gt; "$IMG/package.xml" &lt;&lt;EOF
   &lt;/localPackage&gt;
 &lt;/ns2:repository&gt;
 EOF
-sdkmanager --list_installed | grep aosp_userdebug</code></pre>
+ls "$IMG/package.xml"</code></pre>
             <p class="text-muted small">
               <code>path</code>、<code>&lt;tag&gt;&lt;id&gt;</code>、<code>&lt;abi&gt;</code>、<code>&lt;api-level&gt;</code> 必须对上目录名和 <code>source.properties</code>。
-              写好后仍不出现：删 <code>$ANDROID_HOME/.knownPackages</code> 再跑 <code>--list_installed</code>（SDK 缓存）。
+              补完后不要再 grep <code>--list_installed</code>；用上面的 <code>avdmanager create avd -k ...</code> 验证。
+            </p>
+
+            <p id="frida-sec-emu-black"><strong>9.4.8 自定义 AOSP AVD 黑屏与缺模块</strong></p>
+            <p>
+              <strong>根因是 <code>pack_avd.sh</code>，不是阉割 ROM，也不是 <code>-gpu</code> / <code>AvdId</code>。</strong>
+              linux-arm64 强制 soong-only，<code>emu_img_zip</code> 不在图里；9.4.4 用这个脚本手工代替 qemu 包装。编译出的是完整 <code>sdk_phone64_arm64</code> userdebug，缺的是 ramdisk 打包，错了两层：
+            </p>
+            <ol>
+              <li>把 <code>vendor_ramdisk.img</code> 当成 ramdisk（没有 first-stage <code>/init</code>）→ 内核 <code>Unable to mount root fs</code>，黑屏 + <code>adb offline</code>。</li>
+              <li>soong 的 vendor ramdisk 只有 virtio 传输模块。Google 官方 ramdisk 也是这几个，因为他们的内核把 goldfish / 触摸 / 网卡编进去了。本树 6.12 <code>goldfish_modules</code> 是 <code>.ko</code>，脚本没拷 → 黑屏（GLES）、点不动、没网、电池 0 都是同一缺口。</li>
+            </ol>
+            <p>
+              正确 ramdisk = first-stage init + vendor virtio 栈 + ranchu 必需集，<code>modules.dep</code> 写成 <code>/lib/modules/foo.ko:</code>，两段 lz4 <code>cat</code>。
+              不要按症状一颗颗补，也不要把 GKM 里 57 个 ko（mt76 / psmouse / vexpress / pl111 / virtio-gpu）全进 <code>modules.load</code>。
+              无 Play 商店是 <code>aosp_userdebug</code> 的设计。GPS 走 ranchu HAL，不必加 <code>gps.ko</code>。
+              黑屏分两档，用 <code>adb devices</code> 和 <code>-show-kernel</code> 分开。
+            </p>
+            <div class="table-responsive mb-3">
+              <table class="table table-sm table-bordered frida-table mb-0">
+                <thead><tr><th style="width: 10rem;">现象</th><th>根因</th><th>修法</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><code>adb</code> 长期 <code>offline</code></td>
+                    <td>内核循环 panic：<code>VFS: Unable to mount root fs on unknown-block(0,0)</code>。旧 <code>pack_avd.sh</code> 把 <code>vendor_ramdisk.img</code> 当成 <code>ramdisk.img</code>，里面没有 <code>/init</code>，virtio 模块没人加载。</td>
+                    <td>9.4.4 已改：用 first-stage <code>init</code> 打 ramdisk，再拼 vendor ramdisk。换 ramdisk 后冷启动。</td>
+                  </tr>
+                  <tr>
+                    <td>关掉再开又黑，<code>adb offline</code></td>
+                    <td><code>-show-kernel</code> 出现 <code>Failed to load kernel modules</code>：<code>modules.load</code> 有 goldfish，但 <code>modules.dep</code> 没有 <code>/lib/modules/goldfish_*.ko:</code> 这种完整路径。first-stage <code>LoadWithAliases</code> 失败会直接 panic。会话里 <code>insmod</code> 不能持久。残缺 <code>snapshots/default_boot</code>（几十字节）也会把重开打黑。</td>
+                    <td>9.4.4：<code>modules.dep</code> 写成和 virtio 一样的路径；仍用两段 lz4 <code>cat</code>，不要合成一段。AVD：<code>fastboot.forceColdBoot=yes</code>、<code>forceFastBoot=no</code>、<code>saveToLocalSnapshot=no</code>。删掉 <code>snapshots/</code> 后 <code>-no-snapshot-load -no-snapshot-save</code>。过关：开机无需 <code>insmod</code> 就有 <code>/dev/goldfish_pipe_dprctd</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb</code> 已是 <code>device</code>，画面仍黑</td>
+                    <td>logcat：<code>Could not open '/dev/goldfish_pipe_dprctd'</code>。模块没进 first-stage（或只 <code>insmod</code> 过一次）。</td>
+                    <td>按上一行改 ramdisk 后冷启动。不要靠每次开机手动 <code>insmod</code>。</td>
+                  </tr>
+                  <tr>
+                    <td><code>Failed to load snapshot 'default_boot'</code></td>
+                    <td>自定义镜像没有 Google 快照，预期。</td>
+                    <td>删 <code>~/.android/avd/Pixel_10a_ROOT.avd/snapshots/</code>，启动加 <code>-no-snapshot-load -no-snapshot-save</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>屏幕亮但点不动</td>
+                    <td><code>getevent -p</code> 只有 <code>gpio-keys</code>（电源键），没有触摸设备。<code>virtio_input.ko</code> 和 goldfish 一样没进 ramdisk。不是 <code>hw.keyboard=no</code>。</td>
+                    <td>9.4.4 ranchu 必需集含 <code>virtio_input.ko</code>（<code>modules.dep</code> 路径仍要 <code>/lib/modules/virtio_input.ko:</code>）。冷启动后应出现 <code>virtio_input_multi_touch_*</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>侧栏电源 / 返回 / 主页 / 最近任务没反应</td>
+                    <td>模拟器窗口右侧工具条走 qemu 键盘注入，不是触摸。AVD <code>hw.keyboard=no</code> 时 guest 没有 <code>qwerty2</code>。屏幕底下三键导航仍可用。<code>hw.mainKeys=no</code> 是 Pixel 正常值，不要改。</td>
+                    <td>AVD <code>config.ini</code> 写成 <code>hw.keyboard=yes</code>（和镜像自带 config、其它 Pixel AVD 一致），重启 qemu。过关：<code>getevent -p</code> 有键盘设备。不必往 ramdisk 加 ko。</td>
+                  </tr>
+                  <tr>
+                    <td>拖不动桌面图标</td>
+                    <td>一点就拖会被当成翻页。AOSP Launcher3 要先长按停住（约 0.5 秒）才进入整理。不是触摸坏了，也不是 <code>hw.keyboard</code> 拆掉了触摸。</td>
+                    <td>图标上按住不动直到弹出 App info / Remove 再拖；或长按桌面空白选 Organize screens。不要为此改 ramdisk。</td>
+                  </tr>
+                  <tr>
+                    <td><code>adb install</code> 成功但主屏没有图标</td>
+                    <td>包已经装上（在应用列表里）。AOSP 桌面不会把新 App 自动钉到主屏。<code>adb install</code> 走 <code>pm</code>，Home settings 里 Add app icons to Home screen 对它经常无效。不是安装失败。</td>
+                    <td>从下往上滑打开应用列表，长按图标拖到桌面。本机示例：<code>wangyuedaojia.apk</code> 包名 <code>com.st.QSB</code>，显示名「往约」。或 <code>adb shell monkey -p com.st.QSB -c android.intent.category.LAUNCHER 1</code>。</td>
+                  </tr>
+                  <tr>
+                    <td>能点屏幕但没网</td>
+                    <td>无 <code>eth0</code>/<code>wlan0</code>，<code>ping</code> <code>Network is unreachable</code>。<code>ro.boot.qemu.virtiowifi=1</code> 且 <code>ranchu-net</code> 要 <code>mac80211_hwsim</code>。缺 <code>virtio_net</code> 和 Wi-Fi 链（<code>cfg80211</code> 还依赖 system_dlkm 里的 <code>rfkill</code> / <code>libarc4</code>）。</td>
+                    <td>9.4.4 把 <code>virtio_net</code> / <code>net_failover</code> / <code>failover</code> / <code>virt_wifi</code> / <code>cfg80211</code> / <code>mac80211</code> / <code>mac80211_hwsim</code> 以及 <code>rfkill.ko</code> <code>libarc4.ko</code> 一并打进 ramdisk。过关：<code>wlan0</code> 或 <code>eth0</code> 起来，<code>dumpsys connectivity</code> 的 default network 不是 none。qemu user NAT 常丢掉去 <code>8.8.8.8</code> 的 ICMP，<code>ping 10.0.2.2</code> 即可。</td>
+                  </tr>
+                  <tr>
+                    <td>电量永远 0% / 不在充电</td>
+                    <td><code>/sys/class/power_supply</code> 空，<code>dumpsys battery</code> 的 <code>present: false</code>。缺 <code>goldfish_battery.ko</code>。不是 <code>hw.battery=yes</code> 没写。</td>
+                    <td>9.4.4 必需集含 <code>goldfish_battery</code>。过关：<code>ls /sys/class/power_supply</code> 非空。</td>
+                  </tr>
+                  <tr>
+                    <td>有定位但没有地图</td>
+                    <td>GNSS 不是 <code>gps.ko</code>，是 ranchu HAL：<code>vendor.gnss.ranchu</code> 在跑，硬件名 Android Studio Emulator GPS，<code>hw.gps=yes</code>。<code>last location=null</code> 只是还没注入。没有 <code>com.google.android.apps.maps</code> / Play 是 <code>aosp_userdebug</code>，不是 ramdisk 缺模块。腾讯地图不靠 GMS：瓦片能走 <code>wlan0</code>；蓝点要注入 GPS。假 <code>AndroidWifi</code> / 蜂窝 <code>OUT_OF_SERVICE</code>，腾讯 Wi-Fi/基站定位对不上，也不会显示你人在哪。</td>
+                    <td>不必往 9.4.4 加 ko。Extended Controls → Location，或 <code>adb emu geo fix 经度 纬度</code>（经度在前）。给 App 定位权限。要 Google 地图得换/补 GMS，和这台教学机不是一条路。</td>
+                  </tr>
+                  <tr>
+                    <td><code>Verified boot params were not found.</code> / Guest Angle / modem</td>
+                    <td>不是这次黑屏的原因。蜂窝 <code>OUT_OF_SERVICE</code> 也不挡模拟器上网（走 virtio 网/Wi-Fi）。</td>
+                    <td>可忽略。无 Play 商店是 tag，不是 packing 砍掉的。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <pre><code># 关掉再开又黑：先清残缺快照，强制冷启动
+rm -rf ~/.android/avd/Pixel_10a_ROOT.avd/snapshots
+# config.ini：fastboot.forceColdBoot=yes  forceFastBoot=no  firstboot.saveToLocalSnapshot=no
+emulator -avd Pixel_10a_ROOT -no-snapshot-load -no-snapshot-save
+
+# 仍 offline：看是不是 first-stage 加载 goldfish 失败
+emulator -avd Pixel_10a_ROOT -no-snapshot-load -show-kernel
+# 坏：Failed to load kernel modules / LoadWithAliases was unable to load goldfish_sync
+# 好：Loaded kernel module /lib/modules/goldfish_pipe.ko
+
+# 开机后不必 insmod。ranchu 必需集应一次齐，不要 57 个 ko 全进 load。
+adb wait-for-device
+ls /dev/goldfish_pipe_dprctd
+adb shell getevent -p | grep virtio_input_multi_touch
+adb shell getevent -p | grep -iE 'qwerty|keyboard'   # 侧栏四键；config.ini hw.keyboard=yes
+adb shell ls /sys/class/power_supply
+adb shell ip link | grep -E 'eth0|wlan'
+adb shell ping -c1 -W2 10.0.2.2          # qemu NAT 网关；8.8.8.8 ICMP 常被丢掉
+adb shell getprop init.svc.vendor.gnss.ranchu   # running
+adb emu geo fix 116.397 39.908           # 经度 纬度；没有 Google 地图是 tag
+adb shell getprop sys.boot_completed   # 1
+adb root; adb shell id                 # uid=0(root)</code></pre>
+            <p class="text-muted small">
+              本机实测：<code>modules.dep</code> 全路径后冷启动无需 <code>insmod</code> 就有桌面和触摸；再打 ranchu 网/电池/Wi-Fi 链后 <code>-show-kernel</code> 能看到 <code>Loaded kernel module ... virtio_net.ko</code> / <code>goldfish_battery.ko</code> / <code>mac80211_hwsim.ko</code>。
+              不要把 init 和 vendor ramdisk 合成一段 mkbootfs。不要为黑屏手补 <code>AvdId</code>。不要把 GKM 57 个 ko 全进 <code>modules.load</code>。
             </p>
             <div class="alert alert-secondary mb-0" role="note">
               <strong>收尾：</strong>实验结束停止 Hook 和 frida-server，断开 Wi-Fi 代理，并从测试设备移除测试 CA。
