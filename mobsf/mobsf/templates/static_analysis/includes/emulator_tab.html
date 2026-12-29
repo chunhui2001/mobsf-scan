@@ -247,6 +247,202 @@ emulator -avd "Pixel_10a"
               <pre>emulator -avd MyTestDevice -gpu host -memory 4096</pre>
             </div>
 
+            <h5><i class="fas fa-file-export"></i> 导出备份与还原</h5>
+            <p class="cmd-desc">
+              Android Studio 的 Device Manager 没有「导出镜像」按钮。要以后重复使用同一台可 Root 的模拟器，需要自己复制两类文件：
+              SDK 里的系统镜像，以及这台 AVD 的配置和数据。只拷一个 <code class="inline">system.img</code> 不够。
+            </p>
+            <div class="cmd-group">
+              <h6>先分清两层文件</h6>
+              <p class="cmd-desc">系统镜像决定 Android 版本、ABI，以及能不能 <code class="inline">adb root</code>。AVD 实例保存这台模拟器自己的数据。</p>
+              <pre># 系统镜像：版本、ABI、Root 能力
+# macOS 默认在 ~/Library/Android/sdk/system-images/&lt;API&gt;/&lt;tag&gt;/&lt;ABI&gt;/
+# 关键文件：system.img、vendor.img、ramdisk.img、kernel-ranchu、source.properties
+
+# AVD 实例：机型配置、已装应用、设置、快照
+# ~/.android/avd/&lt;AVD名&gt;.ini
+# ~/.android/avd/&lt;AVD名&gt;.avd/</pre>
+              <p class="cmd-desc" style="margin-top:.5rem;">
+                只想以后再创建一台同样能 Root 的模拟器：备份系统镜像即可。
+                还想保留当前已安装应用、登录状态和快照：系统镜像和 AVD 都要备份。
+              </p>
+            </div>
+            <div class="cmd-group">
+              <h6>找到当前 AVD 用的系统镜像</h6>
+              <p class="cmd-desc">把下面的 <code class="inline">Pixel_9a_arm</code> 换成你的 AVD 目录名。Device Manager 里的显示名可能带空格，目录名通常是下划线。</p>
+              <pre>emulator -list-avds
+
+# 查看这台 AVD 指向哪张系统镜像
+$ grep -E 'AvdId|image.sysdir|tag.ids|abi.type|PlayStore' ~/.android/avd/Pixel_9a_arm.avd/config.ini
+
+# 示例输出：
+# AvdId=Pixel_9a_arm
+# PlayStore.enabled=false
+# abi.type=arm64-v8a
+# image.sysdir.1=system-images/android-37.2/google_apis_ps16k/arm64-v8a/
+# tag.ids=google_apis,page_size_16kb</pre>
+              <p class="cmd-desc" style="margin-top:.5rem;">
+                对应的系统镜像目录就是：
+                <code class="inline">~/Library/Android/sdk/system-images/android-37.2/google_apis_ps16k/arm64-v8a/</code>
+              </p>
+            </div>
+            <div class="cmd-group">
+              <h6>备份前先关掉模拟器</h6>
+              <p class="cmd-desc">模拟器还在运行时复制 AVD，userdata 和快照可能不完整。先正常关机，等 qemu 进程退出后再拷。</p>
+              <pre>adb devices
+adb -s emulator-5554 emu kill
+
+# 等到下面这条没有输出，再开始复制
+pgrep -fl "qemu-system.*Pixel_9a_arm"</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>完整备份到独立目录</h6>
+              <p class="cmd-desc">备份目录放在 SDK 和 <code class="inline">~/.android</code> 之外。完整备份通常十几 GB，先确认磁盘空间。</p>
+              <pre># AVD 目录名，对应 ~/.android/avd/Pixel_9a_arm.avd
+AVD=Pixel_9a_arm
+# 这台 AVD 使用的系统镜像目录
+IMG="$HOME/Library/Android/sdk/system-images/android-37.2/google_apis_ps16k"
+# 备份目录：按 AVD 名和当天日期区分，例如 Pixel_9a_arm-2026-12-29
+BACKUP="$HOME/AndroidAvdBackup/${AVD}-$(date +%F)"
+
+# 创建备份目录；已存在则不报错
+mkdir -p "$BACKUP"
+
+# 导出系统镜像
+cp -a "$IMG" "$BACKUP/"
+
+# 导出 AVD 的配置和数据
+cp -a "$HOME/.android/avd/${AVD}.ini" "$HOME/.android/avd/${AVD}.avd" "$BACKUP/"
+
+# 核对系统镜像关键文件
+ls -lh "$BACKUP/google_apis_ps16k/arm64-v8a/system.img" \
+       "$BACKUP/google_apis_ps16k/arm64-v8a/vendor.img" \
+       "$BACKUP/google_apis_ps16k/arm64-v8a/ramdisk.img" \
+       "$BACKUP/google_apis_ps16k/arm64-v8a/kernel-ranchu" \
+       "$BACKUP/google_apis_ps16k/arm64-v8a/source.properties"
+
+# 核对 AVD 的配置和数据关键文件
+ls -lh "$BACKUP/${AVD}.ini" \
+       "$BACKUP/${AVD}.avd/config.ini" \
+       "$BACKUP/${AVD}.avd/userdata-qemu.img.qcow2"
+
+# 核对备份里的 AVD 快照
+ls -ld "$BACKUP/${AVD}.avd/snapshots"</pre>
+              <p class="cmd-desc" style="margin-top:.5rem;">
+                如果只备份系统镜像、不保留当前数据，跳过复制 <code class="inline">.ini</code> 和 <code class="inline">.avd</code> 即可。
+                这份备份如果还在同一块磁盘上，只能防止误删；要防止整盘故障，再拷一份到移动硬盘或其他机器。
+              </p>
+            </div>
+            <div class="cmd-group">
+              <h6>压缩系统镜像</h6>
+              <p class="cmd-desc">
+                导出后的系统镜像可以打成 zip。要压整个 <code class="inline">google_apis_ps16k</code> 目录，不要只压 <code class="inline">system.img</code>。
+                先关掉模拟器再压缩。压缩过程需要额外磁盘空间。
+              </p>
+              <pre># 沿用上一步的 AVD 名和备份目录；如果是新开的终端，先重新设置
+AVD=Pixel_9a_arm
+BACKUP="$HOME/AndroidAvdBackup/${AVD}-$(date +%F)"
+
+# 进入备份目录
+cd "$BACKUP"
+
+# 把整个系统镜像目录打成 zip
+zip -r google_apis_ps16k.zip google_apis_ps16k
+
+# 查看压缩包大小
+ls -lh google_apis_ps16k.zip
+
+# 查看压缩包里是否包含关键文件
+unzip -l google_apis_ps16k.zip | grep -E 'system.img|vendor.img|ramdisk.img|kernel-ranchu|source.properties'
+
+# 查看文件内容
+unzip -p  google_apis_ps16k.zip '*/source.properties'
+unzip -p  google_apis_ps16k.zip '*/package.xml'
+</pre>
+              <p class="cmd-desc" style="margin-top:.5rem;">如果还要保留当前应用和快照，可以把 AVD 另外打成 zip：</p>
+              <pre># 可选：把 AVD 配置和数据也打成 zip
+zip -r "${AVD}.avd.zip" "${AVD}.ini" "${AVD}.avd"</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>同一台 Mac 还原</h6>
+              <p class="cmd-desc">
+                下面按 zip 还原系统镜像，并新建一台 AVD。这台新设备是空的，不会自动带回原来的应用和快照。
+                解压后把目录改名为 <code class="inline">google_apis_ps16k_userdebug</code>，避免覆盖本机原来的 <code class="inline">google_apis_ps16k</code>。
+                这个名字只是 SDK 目录和 <code class="inline">-k</code> 的 tag，镜像本身仍是 Google APIs 16 KB，不要写成 <code class="inline">aosp_userdebug</code>。
+                <code class="inline">source.properties</code> 里的 TagId 保持不动。
+              </p>
+              <pre># 系统镜像 zip
+ZIP=~/AndroidAvdBackup/Pixel_9a_arm-2026-12-29/google_apis_ps16k.zip
+
+# android-XX 和 ABI 以 zip 内 source.properties 为准，不要写死 37 / arm64-v8a
+# eval 后 echo 必须看到 API=数字 ABI=xxx；都空说明 zip 里没有 source.properties
+eval "$(unzip -p "$ZIP" '*/source.properties' | awk -F= '/^AndroidVersion.ApiLevel=/{printf "API=%s\n",$2} /^SystemImage.Abi=/{printf "ABI=%s\n",$2}')"
+echo "API=$API ABI=$ABI"
+
+# 先解到临时目录，再改名为 google_apis_ps16k_userdebug，避免覆盖原来的 google_apis_ps16k
+TAG=google_apis_ps16k_userdebug
+TMP=$(mktemp -d)
+unzip -o "$ZIP" -d "$TMP"
+mkdir -p "$ANDROID_HOME/system-images/android-$API"
+mv "$TMP/google_apis_ps16k" "$ANDROID_HOME/system-images/android-$API/$TAG"
+
+# avdmanager -k 认目录名和 package.xml 的 path，两处都要改成新名字
+sed -i '' "s/google_apis_ps16k/$TAG/g" "$ANDROID_HOME/system-images/android-$API/$TAG/$ABI/package.xml"
+ls "$ANDROID_HOME/system-images/android-$API/$TAG/$ABI/system.img"
+
+# 列出设备 ID。这只影响外观和分辨率
+avdmanager list device | grep -i pixel
+
+# 创建模拟器。-k 的 tag 必须是 google_apis_ps16k_userdebug
+avdmanager create avd -n Pixel_9a_ROOT -k "system-images;android-$API;$TAG;$ABI" -d pixel_9a --force
+
+# 应出现 Pixel_9a_ROOT。这里用 -n，不是 Studio 显示名
+emulator -list-avds
+
+# 启动上面这份 AVD
+emulator -avd Pixel_9a_ROOT</pre>
+              <p class="cmd-desc" style="margin-top:.5rem;">如果还要恢复备份时的应用和快照，在启动前解压 AVD zip。注意：zip 里是 <code class="inline">Pixel_9a_arm</code>，会覆盖同名 AVD，不会写进刚创建的 <code class="inline">Pixel_9a_ROOT</code>。这份 AVD 仍指向原来的 <code class="inline">google_apis_ps16k</code>，不要改它的 <code class="inline">image.sysdir.1</code>。</p>
+              <pre># 可选：恢复 AVD 数据。会覆盖同名 AVD Pixel_9a_arm
+unzip -o ~/AndroidAvdBackup/Pixel_9a_arm-2026-12-29/Pixel_9a_arm.avd.zip -d ~/.android/avd/
+emulator -avd Pixel_9a_arm</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>换机器或换用户名后还原</h6>
+              <p class="cmd-desc">目标机器需要已安装 Android Emulator。Apple Silicon 才能直接跑 <code class="inline">arm64-v8a</code> 镜像。复制完成后改绝对路径：</p>
+              <pre># 1. ~/.android/avd/Pixel_9a_arm.ini
+#    path=/Users/&lt;新用户名&gt;/.android/avd/Pixel_9a_arm.avd
+
+# 2. ~/.android/avd/Pixel_9a_arm.avd/config.ini
+#    skin.path=/Users/&lt;新用户名&gt;/Library/Android/sdk/skins/pixel_9a
+
+# hardware-qemu.ini 和 snapshots/*/hardware.ini 也含旧机器路径。
+# 跨机器更稳妥：只恢复系统镜像和 config.ini，删掉 snapshots 后冷启动。
+emulator -avd Pixel_9a_arm -no-snapshot-load</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>不拷大文件，只重建同样的 Root 镜像</h6>
+              <p class="cmd-desc">只要 Google 仓库里还有这张包，可以重新下载。这能恢复同样的系统镜像，但不会恢复原来 AVD 里的应用和数据。</p>
+              <pre>sdkmanager --install "system-images;android-37.2;google_apis_ps16k;arm64-v8a"
+avdmanager create avd -n Pixel_9a_arm \
+  -k "system-images;android-37.2;google_apis_ps16k;arm64-v8a" \
+  -d pixel_9a
+
+emulator -avd Pixel_9a_arm
+adb root
+adb shell id</pre>
+            </div>
+            <div class="cmd-group">
+              <h6>还原后确认仍可 Root</h6>
+              <pre>adb wait-for-device
+adb shell getprop ro.build.type
+# userdebug 或 eng 才支持 adb root；user 正式版通常不行
+
+adb root
+adb wait-for-device
+adb shell id
+# 预期含 uid=0(root)</pre>
+            </div>
+
             <h5><i class="fas fa-tv"></i> 提高画面清晰度（对标 iOS 模拟器）</h5>
             <p class="cmd-desc">
               Android 没有官方「Retina 外框」模拟器。iOS Simulator 的手机边框是高分辨率素材；

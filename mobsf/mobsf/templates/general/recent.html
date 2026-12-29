@@ -210,12 +210,33 @@ body.dark-mode .scan-type i {
 body.dark-mode .scan-busy {
   box-shadow: 0 0 0 2px #343a40;
 }
+.scan-list-tabs-bar { padding-top: .35rem; margin-bottom: .25rem; }
+.scan-list-tabs-bar .nav-tabs { border-bottom-color: #dee2e6; }
+.scan-list-tabs-bar .nav-link { font-weight: 600; color: #5a6270; cursor: pointer; }
+.scan-list-tabs-bar .nav-link.active { color: #1d2330; }
+.scan-list-tabs-bar .nav-link i { margin-right: .35rem; }
+body.dark-mode .scan-list-tabs-bar .nav-tabs { border-bottom-color: #3d4450; }
+body.dark-mode .scan-list-tabs-bar .nav-link { color: #9aa4b2; }
+body.dark-mode .scan-list-tabs-bar .nav-link.active { color: #e8eaed; }
 </style>
 {% endblock %}
 {% block content %}
 <div class="content-wrapper">
   <div class="content-header">
   </div>
+  <div class="container-fluid scan-list-tabs-bar">
+    <ul class="nav nav-tabs" id="scanListTabs" role="tablist">
+      <li class="nav-item">
+        <a class="nav-link active" id="scans-tab" href="#scans-pane" role="tab"
+           aria-controls="scans-pane" aria-selected="true"><i class="fas fa-list"></i> 扫描列表</a>
+      </li>
+      <li class="nav-item">
+        <a class="nav-link" id="emulator-tab" href="#emulator-pane" role="tab"
+           aria-controls="emulator-pane" aria-selected="false"><i class="fas fa-mobile-alt"></i> 模拟器</a>
+      </li>
+    </ul>
+  </div>
+  <div id="scans-pane" class="report-tab-pane" role="tabpanel" aria-labelledby="scans-tab">
    <div class="container-fluid">
         <div class="row">
             <div class="col-lg-12">
@@ -435,10 +456,48 @@ body.dark-mode .scan-busy {
        </div>
      </div>
     </div>
+  </div>
+  <div id="emulator-pane" class="report-tab-pane d-none" role="tabpanel" aria-labelledby="emulator-tab">
+    {% include "static_analysis/includes/emulator_tab.html" with platform="android" %}
+  </div>
 </div>
 {% endblock %}
 {% block extra_scripts %}
 <script src="{% static "adminlte/plugins/sweetalert2/sweetalert2.min.js" %}"></script>
+<script>
+(function () {
+  function showScanListPane(name) {
+    var showEmulator = name === 'emulator';
+    var scansPane = document.getElementById('scans-pane');
+    var emulatorPane = document.getElementById('emulator-pane');
+    var scansTab = document.getElementById('scans-tab');
+    var emulatorTab = document.getElementById('emulator-tab');
+    if (!scansPane || !emulatorPane || !scansTab || !emulatorTab) return;
+    scansPane.classList.toggle('d-none', showEmulator);
+    emulatorPane.classList.toggle('d-none', !showEmulator);
+    scansTab.classList.toggle('active', !showEmulator);
+    emulatorTab.classList.toggle('active', showEmulator);
+    scansTab.setAttribute('aria-selected', showEmulator ? 'false' : 'true');
+    emulatorTab.setAttribute('aria-selected', showEmulator ? 'true' : 'false');
+    if (history.replaceState) {
+      var base = location.pathname + location.search;
+      history.replaceState(null, '', base + (showEmulator ? '#emulator' : ''));
+    }
+  }
+
+  $('#scans-tab').on('click', function (e) {
+    e.preventDefault();
+    showScanListPane('scans');
+  });
+  $('#emulator-tab').on('click', function (e) {
+    e.preventDefault();
+    showScanListPane('emulator');
+  });
+  if (location.hash === '#emulator') {
+    showScanListPane('emulator');
+  }
+})();
+</script>
 <script>
 
     // Escape HTML
