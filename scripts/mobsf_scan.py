@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import cast, final
 
 from anti_spy_check import AnalyzeResult
+from ios_signer_identity import inspect_ipa_signer
 
 
 def queued_scan_status(
@@ -173,6 +174,24 @@ class MobSF:
         """推送 AntiSPY 体检结果到 MobSF，供详情页 AntiSPY tab 展示。"""
         fields = {"hash": file_hash, "result": json.dumps(result, ensure_ascii=False)}
         _ = self._form("antispy/save", fields)
+
+    def save_ios_signer(self, file_hash: str, result: dict[str, object]) -> None:
+        """推送 IPA 签名身份到 MobSF，供扫描列表和 Signing 页展示。"""
+        fields = {"hash": file_hash, "result": json.dumps(result, ensure_ascii=False)}
+        _ = self._form("ios_signer/save", fields)
+
+
+def print_ipa_signer(info: dict[str, object]) -> None:
+    print("\n========== IPA 签名 ==========")
+    print(f"证书身份: {info.get('authority') or '-'}")
+    print(f"Apple ID: {info.get('apple_id') or '-'}")
+    team_name = str(info.get("team_name") or "")
+    team_id = str(info.get("team_id") or "")
+    if team_name and team_id:
+        print(f"Team:     {team_name} ({team_id})")
+    else:
+        print(f"Team:     {team_name or team_id or '-'}")
+    print("================================")
 
 
 def print_summary(card: JsonObj) -> None:
@@ -373,6 +392,20 @@ def main() -> None:
                     print("[*] AntiSPY 结果已推送到 MobSF（详情页 AntiSPY tab 可查看）")
                 except SystemExit as exc:
                     print(f"[!] AntiSPY 推送失败: {exc}", file=sys.stderr)
+
+        if file_path.suffix.lower() == ".ipa":
+            try:
+                signer = inspect_ipa_signer(file_path)
+            except Exception as exc:
+                print(f"[!] 读取 IPA 签名失败: {exc}", file=sys.stderr)
+                signer = {}
+            if signer.get("signed"):
+                print_ipa_signer(signer)
+                try:
+                    client.save_ios_signer(file_hash, signer)
+                    print("[*] IPA 签名身份已推送到 MobSF（扫描列表 / Signing 页可查看）")
+                except SystemExit as exc:
+                    print(f"[!] IPA 签名身份推送失败: {exc}", file=sys.stderr)
 
         print_summary(card)
         print(f"[*] 报告已拉取到本地: {out_dir}")

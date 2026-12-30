@@ -10,6 +10,7 @@ from unittest import mock
 from mobsf.MobSF.signing_info import (
     apk_signing_block_info,
     build_package_signing,
+    list_ios_signing_summary,
 )
 
 
@@ -105,7 +106,64 @@ class SigningInfoTests(unittest.TestCase):
             ],
         )
         self.assertIn('Development', rows['签名方式'])
+        self.assertEqual(rows['team_name'], 'chunhui Zhang')
+        self.assertNotIn('apple_id', rows)
         self.assertEqual(len(info['entitlements']), 3)
+
+    def test_signed_ios_includes_stored_apple_id(self):
+        with mock.patch(
+                'mobsf.MobSF.signing_info._cached_ios_workspace_details',
+                return_value={}), mock.patch(
+                    'mobsf.MobSF.ios_signer_store.load_ios_signer_result',
+                    return_value={
+                        'signed': True,
+                        'apple_id': 'signer@example.com',
+                        'authority': (
+                            'iPhone Developer: chunhui Zhang (57U9X95X2G)'),
+                        'team_name': 'chunhui Zhang',
+                        'team_id': 'ZA4H8Z97BV',
+                    }):
+            info = build_package_signing(
+                'ios',
+                md5='fd8f1d4c41eb2a1aff1a3978c38050dd',
+                binary_info={
+                    'arch': 'ARM64',
+                    'bit': '64-bit',
+                    'code_signing': SIGNED_IOS,
+                },
+                bundle_id='com.anonymous.arko-mobile.ZA4H8Z97BV',
+            )
+        rows = {row['label']: row['value'] for row in info['rows']}
+        self.assertEqual(rows['apple_id'], 'signer@example.com')
+        self.assertEqual(rows['team_name'], 'chunhui Zhang')
+
+    def test_list_summary_reads_report_text_without_opening_ipa(self):
+        with mock.patch(
+                'mobsf.MobSF.ios_signer_store.load_ios_signer_result',
+                return_value={'apple_id': 'signer@example.com'}):
+            summary = list_ios_signing_summary(
+                'fd8f1d4c41eb2a1aff1a3978c38050dd',
+                {'code_signing': SIGNED_IOS},
+            )
+        self.assertTrue(summary['signed'])
+        self.assertEqual(
+            summary['authority'],
+            'iPhone Developer: chunhui Zhang (57U9X95X2G)',
+        )
+        self.assertEqual(summary['team_name'], 'chunhui Zhang')
+        self.assertEqual(summary['apple_id'], 'signer@example.com')
+
+    def test_list_summary_unsigned_without_report_or_sidecar(self):
+        with mock.patch(
+                'mobsf.MobSF.ios_signer_store.load_ios_signer_result',
+                return_value=None):
+            summary = list_ios_signing_summary(
+                '5f0a02d8087e3f44fd1694e585ed7f55',
+                {'arch': 'ARM64'},
+            )
+        self.assertFalse(summary['signed'])
+        self.assertEqual(summary['authority'], '')
+        self.assertEqual(summary['apple_id'], '')
 
     def test_unsigned_android(self):
         info = build_package_signing(

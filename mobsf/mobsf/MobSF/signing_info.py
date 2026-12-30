@@ -440,6 +440,19 @@ def _ios_signing_info(checksum, binary_info, bundle_id):
         if match:
             team_id = match.group(1)
     team_name = report.get('team_name') or profile.get('team_name') or ''
+    stored = {}
+    if checksum:
+        try:
+            from mobsf.MobSF.ios_signer_store import load_ios_signer_result
+            stored = load_ios_signer_result(checksum) or {}
+        except Exception:
+            logger.debug('Stored iOS signer identity unavailable', exc_info=True)
+            stored = {}
+    if not team_name:
+        team_name = _text(stored.get('team_name'))
+    if not authority:
+        authority = _text(stored.get('authority'))
+    apple_id = _text(stored.get('apple_id'))
     app_id = (
         _text(entitlements.get('application-identifier'))
         or report.get('app_id')
@@ -473,6 +486,7 @@ def _ios_signing_info(checksum, binary_info, bundle_id):
     _add_row(rows, 'team', team_id)
     _add_row(rows, 'team_name', team_name)
     _add_row(rows, 'authority', authority)
+    _add_row(rows, 'apple_id', apple_id)
     _add_row(rows, 'signer', signer)
     signed_at = live.get('signed_time') or report.get('signed_time')
     _add_row(rows, 'signed', _fmt_time(signed_at))
@@ -560,6 +574,52 @@ def _android_signing_info(certificate_analysis, package_name, md5=''):
         _add_row(cert_rows, key, value)
     info['signing_block_rows'] = _signing_block_rows(md5)
     return info
+
+
+def empty_list_signing():
+    """Stable empty signing summary for scan list rows."""
+    return {
+        'signed': False,
+        'authority': '',
+        'apple_id': '',
+        'team_name': '',
+        'team_id': '',
+    }
+
+
+def list_ios_signing_summary(checksum, binary_info=None):
+    """Compact signed-IPA identity for Recent Scans. Does not open the IPA."""
+    summary = empty_list_signing()
+    binary_info = _as_dict(binary_info)
+    report = _parse_ios_report_text(binary_info.get('code_signing') or '')
+    stored = {}
+    if checksum:
+        try:
+            from mobsf.MobSF.ios_signer_store import load_ios_signer_result
+            stored = load_ios_signer_result(checksum) or {}
+        except Exception:
+            logger.debug('Stored iOS signer identity unavailable', exc_info=True)
+            stored = {}
+    authority = _common_name(report.get('signer') or '') or _text(
+        stored.get('authority'))
+    team_name = report.get('team_name') or _text(stored.get('team_name'))
+    team_id = report.get('team_id') or _text(stored.get('team_id'))
+    apple_id = _text(stored.get('apple_id'))
+    signed = bool(
+        binary_info.get('code_signing')
+        or stored.get('signed')
+        or authority
+        or team_name
+        or team_id
+    )
+    if not signed:
+        return summary
+    summary['signed'] = True
+    summary['authority'] = authority
+    summary['apple_id'] = apple_id
+    summary['team_name'] = team_name
+    summary['team_id'] = team_id
+    return summary
 
 
 def build_package_signing(

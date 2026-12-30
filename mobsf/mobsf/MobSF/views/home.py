@@ -41,7 +41,11 @@ from mobsf.MobSF.utils import (
     scan_state_dir,
 )
 from mobsf.MobSF.build_info import empty_build_info, get_build_info
-from mobsf.MobSF.signing_info import build_package_signing
+from mobsf.MobSF.signing_info import (
+    build_package_signing,
+    empty_list_signing,
+    list_ios_signing_summary,
+)
 from mobsf.MobSF.expo_env import empty_expo_env, get_expo_env
 from mobsf.MobSF.expo_runtime import get_expo_runtime_version
 from mobsf.MobSF.init import api_key
@@ -427,7 +431,8 @@ def _recent_scans_context(page_size=10, page_number=1):
             'SHA1', 'SHA256')
     ios = StaticAnalyzerIOS.objects.filter(
         MD5__in=md5_list).only(
-            'MD5', 'ICON_PATH', 'SIZE', 'TRACKERS', 'SHA1', 'SHA256')
+            'MD5', 'ICON_PATH', 'SIZE', 'TRACKERS', 'SHA1', 'SHA256',
+            'BINARY_INFO')
     windows = StaticAnalyzerWindows.objects.filter(
         MD5__in=md5_list).only('MD5', 'SIZE', 'TRACKERS', 'SHA1', 'SHA256')
 
@@ -450,6 +455,7 @@ def _recent_scans_context(page_size=10, page_number=1):
             'TRACKER_COUNT': _tracker_count(item.TRACKERS),
             'SHA1': item.SHA1,
             'SHA256': item.SHA256,
+            'BINARY_INFO': item.BINARY_INFO,
         }
     for item in windows:
         details[item.MD5] = {
@@ -472,6 +478,18 @@ def _recent_scans_context(page_size=10, page_number=1):
         entry['RUNTIME_VERSION'] = runtime
         entry['EXPO_ENV'] = expo_env
         entry['BUILD_INFO'] = build_info
+        if str(entry.get('FILE_NAME') or '').lower().endswith('.ipa'):
+            binary_info = {}
+            raw_info = info.get('BINARY_INFO')
+            if raw_info:
+                try:
+                    binary_info = python_dict(raw_info)
+                except Exception:
+                    binary_info = {}
+            entry['SIGNING'] = list_ios_signing_summary(
+                entry['MD5'], binary_info)
+        else:
+            entry['SIGNING'] = empty_list_signing()
 
         if entry['FILE_NAME'].endswith('.ipa'):
             entry['BUNDLE_HASH'] = get_md5(
@@ -920,6 +938,8 @@ def delete_scan(request, api=False):
             if is_dir_exists(item_path) and valid_item:
                 shutil.rmtree(item_path, ignore_errors=True)
         get_scan_cache().purge_scan(md5_hash)
+        from mobsf.MobSF.ios_signer_store import delete_ios_signer_result
+        delete_ios_signer_result(md5_hash)
         return send_response({'deleted': 'yes'}, api)
     except Exception as exp:
         msg = str(exp)

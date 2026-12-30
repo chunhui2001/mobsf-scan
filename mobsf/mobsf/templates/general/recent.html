@@ -291,20 +291,31 @@ body.dark-mode .scan-list-tabs-bar .nav-link.active { color: #e8eaed; }
                                   {% endif %}
                                   <div class="scan-meta mt-1">
                                     <i class="far fa-file"></i> {{ e.FILE_NAME }}{% if e.SIZE %} <span class="scan-size">&middot; {{ e.SIZE }}</span>{% endif %}<br/>
-                                    <span title="MD5">MD5 <span class="mono">{{ e.MD5 }}</span></span>
+                                    <span title="MD5">MD5: <span class="mono">{{ e.MD5 }}</span></span>
                                     {% if e.RUNTIME_VERSION %}<br/>
-                                    <span title="Expo Updates runtimeVersion">runtimeVersion <span class="mono">{{ e.RUNTIME_VERSION }}</span></span>
+                                    <span title="Expo Updates runtimeVersion">runtimeVersion: <span class="mono">{{ e.RUNTIME_VERSION }}</span></span>
                                     {% endif %}
                                     {% if e.EXPO_ENV.env_chain %}<br/>
-                                    <span title="Expo @expo/env load order (from expo-channel-name={{ e.EXPO_ENV.channel }})">env <span class="mono">{{ e.EXPO_ENV.env_chain }}</span></span>
+                                    <span title="Expo @expo/env load order (from expo-channel-name={{ e.EXPO_ENV.channel }})">env: <span class="mono">{{ e.EXPO_ENV.env_chain }}</span></span>
                                     {% elif e.EXPO_ENV.channel %}<br/>
-                                    <span title="Expo Updates channel">channel <span class="mono">{{ e.EXPO_ENV.channel }}</span></span>
+                                    <span title="Expo Updates channel">channel: <span class="mono">{{ e.EXPO_ENV.channel }}</span></span>
                                     {% endif %}
                                     {% if e.BUILD_INFO.commit %}<br/>
-                                    <span title="{{ e.BUILD_INFO.commit }}">commit <span class="mono">{{ e.BUILD_INFO.commit_short }}</span>{% if e.BUILD_INFO.dirty %}*{% endif %}</span>
+                                    <span title="{{ e.BUILD_INFO.commit }}">commit: <span class="mono">{{ e.BUILD_INFO.commit_short }}</span>{% if e.BUILD_INFO.dirty %}*{% endif %}</span>
                                     {% endif %}
                                     {% if e.BUILD_INFO.author %}<br/>
-                                    <span title="last committer">committer {{ e.BUILD_INFO.author }}</span>
+                                    <span title="last committer">committer: {{ e.BUILD_INFO.author }}</span>
+                                    {% endif %}
+                                    {% if e.SIGNING.signed %}
+                                    {% if e.SIGNING.authority %}<br/>
+                                    <span title="certificate identity">signer: {{ e.SIGNING.authority }}</span>
+                                    {% endif %}
+                                    {% if e.SIGNING.apple_id %}<br/>
+                                    <span title="Apple ID used to sign">apple id: {{ e.SIGNING.apple_id }}</span>
+                                    {% endif %}
+                                    {% if e.SIGNING.team_name %}<br/>
+                                    <span title="Apple team name">team: {{ e.SIGNING.team_name }}</span>
+                                    {% endif %}
                                     {% endif %}
                                   </div>
                                 </div>

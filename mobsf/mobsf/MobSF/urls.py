@@ -104,6 +104,7 @@ urlpatterns = [
     re_path(r'^api/v1/compare$', api_sz.api_compare),
     re_path(r'^api/v1/scorecard$', api_sz.api_scorecard),
     re_path(r'^api/v1/antispy/save$', api_sz.api_anti_spy_save),
+    re_path(r'^api/v1/ios_signer/save$', api_sz.api_ios_signer_save),
     # Static Suppression
     re_path(r'^api/v1/suppress_by_rule$', api_sz.api_suppress_by_rule_id),
     re_path(r'^api/v1/suppress_by_files$', api_sz.api_suppress_by_files),

@@ -364,3 +364,30 @@ def api_anti_spy_save(request):
         return make_api_response(
             {'error': 'Failed to save'}, 500)
     return make_api_response({'status': 'ok'}, 200)
+
+
+@request_method(['POST'])
+@csrf_exempt
+def api_ios_signer_save(request):
+    """POST - Save host-resolved IPA signer identity."""
+    if 'hash' not in request.POST or 'result' not in request.POST:
+        return make_api_response(
+            {'error': 'Missing Parameters'}, 422)
+    checksum = request.POST['hash']
+    if not is_md5(checksum):
+        return make_api_response(
+            {'error': 'Invalid Checksum'}, 422)
+    import json
+    try:
+        result = json.loads(request.POST['result'])
+    except ValueError:
+        return make_api_response(
+            {'error': 'Invalid result JSON'}, 422)
+    if not isinstance(result, dict):
+        return make_api_response(
+            {'error': 'Invalid result'}, 422)
+    from mobsf.MobSF.ios_signer_store import save_ios_signer_result
+    if not save_ios_signer_result(checksum, result):
+        return make_api_response(
+            {'error': 'Failed to save'}, 500)
+    return make_api_response({'status': 'ok'}, 200)
